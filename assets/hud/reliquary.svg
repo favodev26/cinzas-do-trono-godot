@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+ <linearGradient id="bronze" x2=".27" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#ffe8a3"/><stop offset=".18" stop-color="#b07943"/><stop offset=".48" stop-color="#543b38"/><stop offset=".73" stop-color="#cb9363"/><stop offset="1" stop-color="#563735"/></linearGradient>
+ <linearGradient id="ink" x2="0" y2="1"><stop stop-color="#21323d"/><stop offset=".52" stop-color="#16232f"/><stop offset="1" stop-color="#0a101c"/></linearGradient>
+ <g id="corner"><path d="M2 24V14L14 2H26L19 7H15L7 15V19Z" fill="url(#bronze)" stroke="#553c31" stroke-width=".8"/><path d="M6 22v-5l11-11h6" fill="none" stroke="#60dacd"/><path d="m12 12 4-1-1 4-4 1z" fill="#f9dfa2"/><path d="m19 16 5-4-3 7-6 3z" fill="#967147"/></g>
+</defs>
+<path d="M13 1h102l12 12v102l-12 12H13L1 115V13Z" fill="#060c13" stroke="#080b12"/>
+<path d="M15 3h98l12 12v98l-12 12H15L3 113V15Z" fill="url(#ink)" stroke="url(#bronze)" stroke-width="2"/>
+<path d="M19 8h90l11 11v90l-11 11H19L8 109V19Z" fill="none" stroke="#887051" stroke-width=".8"/>
+<path d="M24 11h80m-80 106h80" stroke="#465e64" stroke-width=".8"/>
+<use href="#corner"/><use href="#corner" transform="translate(128 0) scale(-1 1)"/><use href="#corner" transform="translate(0 128) scale(1 -1)"/><use href="#corner" transform="translate(128 128) scale(-1 -1)"/>
+</svg>

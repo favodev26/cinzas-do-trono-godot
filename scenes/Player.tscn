@@ -1,0 +1,33 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/Player.gd" id="1_player"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.38
+height = 1.7
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_player"]
+albedo_color = Color(0.12, 0.72, 0.82, 1)
+metallic = 0.35
+roughness = 0.45
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_visual"]
+radius = 0.38
+height = 1.7
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.85, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Visual" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.86, 0)
+material_override = SubResource("StandardMaterial3D_player")
+mesh = SubResource("CapsuleMesh_visual")
+
+[node name="AttackOrigin" type="Marker3D" parent="."]
+position = Vector3(0, 0.8, -0.65)

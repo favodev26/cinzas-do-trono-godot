@@ -1,0 +1,530 @@
+extends "res://scripts/game_controller.gd"
+
+const LAND=preload("res://scripts/world/valley_land.gd")
+const MAP=preload("res://scripts/world/valley_map.gd")
+var land:=LAND.new()
+const SAVE_INTERVAL:=8.0
+var folk:Dictionary={}
+var actors:Dictionary={}
+var checkpoints:=0.0
+var vitals:=preload("res://scripts/world/valley_hud.gd").new()
+var location:Label
+var journal:Label
+var prompt:Label
+var atlas:Control
+var overlay:CanvasLayer
+var nearest:=""
+var chosen_interaction:=""
+var interaction_marker:=Label3D.new()
+var target_time:=0.0
+var outage_time := -1.0
+var camera:Camera3D
+var mine_cell:Node3D
+var mine_lid:Node3D
+var clinic_lantern:MeshInstance3D
+var patient:Node3D
+
+func _ready()->void:
+	_configure_inputs()
+	_bind_key("valley_map",KEY_M)
+	_bind_key("cycle_interaction",KEY_F)
+	if not CampaignState.valley.has("seed"):
+		CampaignState.valley["seed"]=randi()
+		CampaignState.save()
+	add_child(land)
+	land.build(CampaignState.valley.seed)
+	_player=PLAYER_SCENE.instantiate()
+	_player.name="Player"
+	_attach_model(_player,NARA_MODEL,_player.get_node("Visual"))
+	add_child(_player)
+	var start:Vector2=land.sites.forge+Vector2(0,.9)
+	var last:Vector2=CampaignState.valley.get("position",start)
+	_player.position=land.point(last)+Vector3.UP*.16
+	camera=_install_camera()
+	_player.died.connect(_on_valley_death)
+	_player.attack_started.connect(_play_sound.bind(SWING_SOUND,-7))
+	_player.heavy_attack_started.connect(_play_sound.bind(SWING_SOUND,-4,.74))
+	_player.dodge_started.connect(_play_sound.bind(DODGE_SOUND,-8))
+	_player.bolt_fired.connect(_play_sound.bind(BOLT_SOUND,-7))
+	_player.enemy_hit.connect(_on_enemy_hit)
+	_player.resonance_cast.connect(_play_sound.bind(IMPACT_SOUND,-8,.74))
+	apply_rewards()
+	residents()
+	interaction_marker.text="▼"
+	interaction_marker.modulate=Color("#ffce7d")
+	interaction_marker.font_size=34
+	interaction_marker.pixel_size=.008
+	interaction_marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	interaction_marker.hide()
+	add_child(interaction_marker)
+	encounters()
+	interface()
+	refresh_clinic()
+	update_display()
+	land.cutaway(last,_player.position.y,camera.global_position)
+	if not CampaignState.valley.has("arrived"):
+		story("A oficina de Ivo","O fole da forja sopra devagar. Ivo larga o martelo quando vê seu implante acender. Da clínica, do outro lado da praça, vem o ruído irregular de uma bomba.",{"start":"Levantar da bancada"},func(_k):
+			mark("arrived",true)
+			_play_sound(preload("res://assets/district/salvage/knife_draw_ufx_1.ogg"),-12)
+			_player.draw_sword())
+
+func mark(key:String,value:Variant)->void:
+	CampaignState.valley[key]=value
+	if key=="cell" and value and is_instance_valid(mine_cell):
+		mine_cell.hide()
+		var opening:=mine_lid.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		opening.tween_property(mine_lid,"rotation:x",-1.46,.30).set_trans(Tween.TRANS_SINE)
+	checkpoint()
+
+func checkpoint()->void:
+	CampaignState.valley["position"]=Vector2(_player.position.x,_player.position.z)
+	CampaignState.save()
+
+func story(title:String,body:String,options:Dictionary,cb:Callable)->void:
+	_panel(title,body,options,cb)
+
+func say(title:String,body:String)->void:
+	story(title,body,{"ok":"Continuar"},func(_k):pass)
+
+func person(id:String,title:String,site:String,offset:Vector2,coat:Color)->Node3D:
+	var n:=land.group(land.point(land.sites[site]+offset))
+	var outfit:PackedScene
+	if id in ["doctor","innkeeper"]:
+		outfit=preload("res://assets/district/folk/Female_Peasant.gltf")
+	elif id in ["courier","veteran","surveyor"]:
+		outfit=preload("res://assets/district/folk/Female_Ranger.gltf")
+	elif id=="trader":
+		outfit=preload("res://assets/district/folk/Male_Ranger.gltf")
+	else:
+		outfit=preload("res://assets/district/folk/Male_Peasant.gltf")
+	var body:=outfit.instantiate() as Node3D
+	n.add_child(body)
+	var skeleton:=body.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	var head:=BoneAttachment3D.new()
+	skeleton.add_child(head)
+	head.bone_name="Head"
+	var skin:Color={"ivo":Color("#a97153"),"doctor":Color("#9c634b"),"trader":Color("#955e49"),"veteran":Color("#bd9271")}.get(id,Color("#c49775"))
+	land.rock(head,Vector3(0,.095,.018),Vector3(.235,.295,.227),skin)
+	land.rock(head,Vector3(0,.086,.126),Vector3(.055,.072,.051),skin.darkened(.05))
+	for side:int in [-1,1]:
+		land.box(head,Vector3(side*.047,.127,.12),Vector3(.032,.015,.016),land.IRON)
+	if id not in ["trader","courier","veteran"]:
+		land.rock(head,Vector3(0,.186,-.001),Vector3(.244,.153,.236),coat.darkened(.56))
+	if id=="ivo":
+		land.rock(head,Vector3(0,.022,.071),Vector3(.18,.14,.13),land.WOOD)
+	elif id=="doctor":
+		land.post(head,Vector3(0,.198,-.004),Vector3(.248,.043,.239),Color("#dfd7bb"))
+	if id=="surveyor":
+		land.post(head,Vector3(0,.209,.015),Vector3(.365,.032,.326),coat)
+		land.rock(head,Vector3(0,.25,0),Vector3(.246,.14,.238),coat)
+		land.rock(head,Vector3(-.051,.127,.128),Vector3(.082,.081,.029),land.COPPER)
+		land.rock(head,Vector3(-.051,.127,.143),Vector3(.055,.054,.015),land.TEAL)
+	elif id=="lamplighter":
+		land.rock(head,Vector3(0,.212,0),Vector3(.273,.174,.259),land.IRON)
+		land.post(head,Vector3(0,.183,.004),Vector3(.302,.032,.286),land.COPPER)
+		land.box(head,Vector3(0,.235,.144),Vector3(.105,.092,.07),land.COPPER)
+		land.rock(head,Vector3(0,.234,.184),Vector3(.074,.065,.027),Color("#ffcb72"))
+	if id in ["surveyor","lamplighter"]:
+		var chest:=BoneAttachment3D.new()
+		skeleton.add_child(chest)
+		chest.bone_name="spine_03"
+		if id=="surveyor":
+			land.rock(chest,Vector3(-.086,.088,0),Vector3(.36,.17,.30),Color("#2b6776"))
+			land.beam(chest,Vector3(-.18,.16,.13),Vector3(.15,-.22,.12),.044,land.WOOD)
+			land.beam(chest,Vector3(.18,.16,-.17),Vector3(-.20,-.23,-.17),.105,Color("#c5a06e"))
+		else:
+			land.box(chest,Vector3(0,-.119,.145),Vector3(.323,.48,.043),Color("#804133"))
+			land.box(chest,Vector3(0,-.16,.173),Vector3(.348,.046,.035),land.WOOD)
+			for side:float in [-1.,1.]:
+				land.beam(chest,Vector3(side*.12,.20,.073),Vector3(side*.095,.083,.156),.038,land.WOOD)
+			land.box(chest,Vector3(.133,-.20,.208),Vector3(.098,.115,.067),land.COPPER)
+	var anim:=body.find_children("*","AnimationPlayer",true,false)[0] as AnimationPlayer
+	var clip:="Idle_Talking" if id in ["doctor","innkeeper","trader"] else ("Idle_FoldArms" if id in ["ivo","veteran"] else "Idle")
+	anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+	anim.play(clip)
+	anim.seek((id.length()*.71)*anim.get_animation(clip).length/6.,true)
+	if id=="patient":body.scale=Vector3.ONE*.79
+	n.rotation.y={"ivo":.52,"doctor":.22,"courier":-.34,"trader":.31,"veteran":-.51}.get(id,0.)
+	folk[id]={"node":n,"title":title,"person":true}
+	return n
+
+func station(id:String,title:String,p:Vector2)->Node3D:
+	var n:=land.group(land.point(p))
+	folk[id]={"node":n,"title":title}
+	return n
+
+func residents()->void:
+	station("ladder","Escada do mezanino",land.sites.forge+Vector2(-.45,1.84))
+	person("ivo","Ivo Renn","forge",Vector2(.8,-.4),Color("#88553c"))
+	person("doctor","Dra. Lia","clinic",Vector2(.25,-.5),Color("#657e77"))
+	station("guest_bed","Cama da pousada",land.sites.inn+Vector2(-2,-.8))
+	station("clinic_bed","Maca da clínica",land.sites.clinic+Vector2(1.8,-.75))
+	person("innkeeper","Alzira","inn",Vector2(.12,.1),Color("#95654f"))
+	person("trader","Davi, chefe do comboio","convoy",Vector2(.2,1.6),Color("#7c684e"))
+	person("veteran","Alda, a veterana","cathedral",Vector2(-5.8,4.5),Color("#536477"))
+	person("miller","Nilo","mill",Vector2(.2,.25),Color("#705943"))
+	person("courier","Bel, a mensageira","lodge",Vector2(.35,.45),Color("#556c73"))
+	person("surveyor","Íria, cartógrafa","mill",Vector2(-1.4,4.1),Color("#705445"))
+	person("lamplighter","Bento, acendedor","forge",Vector2(2.3,4.1),Color("#a86b36"))
+	var cell:=station("depot","Caixa de células",land.sites.mine+Vector2(2.6,1.2))
+	land.box(cell,Vector3(0,.34,0),Vector3(1.14,.68,.84),land.WOOD)
+	land.box(cell,Vector3(0,.695,0),Vector3(1.05,.035,.76),land.IRON)
+	for side:float in [-1.,1.]:
+		land.box(cell,Vector3(side*.55,.77,0),Vector3(.08,.21,.86),land.PLANK)
+		land.box(cell,Vector3(side*.37,.35,.427),Vector3(.058,.69,.035),land.COPPER)
+	mine_lid=Node3D.new()
+	cell.add_child(mine_lid)
+	mine_lid.position=Vector3(0,.86,-.4)
+	land.box(mine_lid,Vector3(0,0,.39),Vector3(1.19,.09,.83),land.PLANK)
+	mine_cell=Node3D.new()
+	cell.add_child(mine_cell)
+	land.post(mine_cell,Vector3(0,.83,0),Vector3(.34,.24,.34),land.TEAL).material_override=land.enamel(land.TEAL)
+	for y:float in [.72,.94]:
+		land.post(mine_cell,Vector3(0,y,0),Vector3(.39,.065,.39),land.COPPER)
+	mine_cell.visible=not CampaignState.valley.get("cell",false)
+	mine_lid.rotation.x=-1.46 if not mine_cell.visible else -.62
+	var relay:=station("relay","Relé de manutenção",land.sites.ford+Vector2(2.6,3))
+	land.post(relay,Vector3(0,.85,0),Vector3(.62,1.7,.62),land.IRON)
+	land.box(relay,Vector3(0,1.23,.30),Vector3(.39,.43,.07),land.TEAL)
+	station("records","Registro do pedágio",land.sites.bridge+Vector2(2.6,6.5))
+	var archive:Node3D=folk.records.node
+	land.box(archive,Vector3(0,.56,0),Vector3(1.05,1.12,.69),land.IRON)
+	land.box(archive,Vector3(0,1.17,0),Vector3(.71,.1,.49),land.COPPER)
+	station("cathedral","Portas da Catedral",land.sites.cathedral+Vector2(0,2.1))
+	station("palace","Portão do Palácio",land.sites.palace+Vector2(0,2.1))
+	var clinic:=land.point(land.sites.clinic)
+	clinic_lantern=land.box(land,clinic+Vector3(1.0,2.02,2.99),Vector3(.33,.32,.22),land.IRON)
+	clinic_lantern.reparent(land.buildings.clinic,true)
+	patient=person("patient","Téo","inn",Vector2(-.83,.6),Color("#866759"))
+
+func encounters()->void:
+	for spec:Array in [["ruin1","ruin",Vector2(-1,3),RAIDER_SCRIPT],["mine1","mine",Vector2(-2,3),RAIDER_SCRIPT],["mine2","mine",Vector2(2,5),RAIDER_SCRIPT],["guard","bridge",Vector2(0,5),CROSSBOW_SCRIPT]]:
+		var id:String=spec[0]
+		if CampaignState.valley.get("won_"+id,false):continue
+		var enemy:=_spawn_enemy(spec[3],land.point(land.sites[spec[1]]+spec[2]),"Guarda do pedágio" if id=="guard" else "Desmontador",false)
+		actors[id]=enemy
+		enemy.died.connect(func(_e):mark("won_"+id,true))
+	if not CampaignState.valley.get("won_hound",false):
+		var h:=preload("res://scripts/enemies/ReactorFoe.gd").new()
+		h.kind="hound"
+		h.position=land.point(land.sites.convoy+Vector2(-3,-4))
+		add_child(h)
+		actors.hound=h
+		h.died.connect(func(_e):mark("won_hound",true))
+
+func _on_enemy_removed(enemy:CharacterBody3D)->void:
+	for id:String in actors:
+		if is_instance_valid(actors[id]) and actors[id]==enemy:
+			actors.erase(id)
+			break
+
+func refresh_clinic()->void:
+	var lit:bool=CampaignState.side.get("clinica","")=="A"
+	var powered:bool = lit or (not CampaignState.valley.get("outage",false) and CampaignState.side.get("clinica","")!="B")
+	land.clinic_light.light_energy=2.5 if powered else 0.0
+	var glass:=land.enamel(land.TEAL) if powered else land.mat(Color("#34474b"))
+	clinic_lantern.material_override=glass
+	land.clinic_sign.material_override=glass
+	for window in land.clinic_windows:
+		window.material_override=glass
+	if lit: patient.position=land.point(land.sites.clinic+Vector2(-1.8,.65))
+	if CampaignState.side.get("comboio","")=="A":
+		folk.trader.node.position=land.point(land.sites.inn+Vector2(1.5,4.0))
+
+func _on_valley_death()->void:
+	story("À beira da estrada","Ivo reconhece o sinal do seu implante e traz você de volta à oficina.",{"retry":"Voltar à oficina"},func(_k):
+		CampaignState.valley.position=land.sites.forge+Vector2(0,.9)
+		CampaignState.save()
+		get_tree().reload_current_scene())
+
+func finish_job(id:String,choice:String)->void:
+	CampaignState.side[id]=choice
+	if CampaignState.valley.get("tracked_quest")==id:
+		CampaignState.valley.erase("tracked_quest")
+	apply_rewards()
+	refresh_clinic()
+	checkpoint()
+
+func interact(id:String)->void:
+	var jobs:=CampaignState.side
+	match id:
+		"guest_bed","clinic_bed":
+			var missing:int=_player.max_health-_player.health
+			if missing>0:_player.heal(missing)
+		"ladder":
+			var up:=_player.position.y<1.35
+			var landing:Vector2=land.sites.forge+(Vector2(-.98,1.72) if up else Vector2(.05,1.84))
+			_player.position=land.point(landing)+Vector3.UP*(2.02 if up else .12)
+			_player.velocity=Vector3.ZERO
+		"surveyor":
+			story("Íria, cartógrafa","A corrente levou minha régua, mas as marcas nas pedras continuam lá. Quer que eu marque o vau no seu mapa?",{"pin":"Marcar o vau no mapa","leave":"Seguir viagem"},func(k):
+				if k=="pin":
+					CampaignState.valley.erase("tracked_quest")
+					mark("destination","ford")
+					update_display())
+		"lamplighter":
+			if CampaignState.valley.get("won_hound",false):
+				say("Bento, acendedor","Davi mandou óleo pelo comboio outra vez. Hoje dá para acender as janelas até o último sino.")
+			else:
+				say("Bento, acendedor","Esperei o carro de óleo até de madrugada. No lugar do sino de Davi, ouvi quatro patas de ferro. Se vir o cão baixar o peito, saia da frente da arrancada.")
+		"miller":say("Nilo","Mandávamos tábuas para o cais. Agora a Coroa conta cada viga que passa na ponte. A leste há pedras rasas e água pelos tornozelos.")
+		"courier":say("Bel","Siga os marcos de bronze para o norte. O Palácio fica junto à muralha. Sem o mapa do arquivo, ninguém passa do portão.")
+		"ivo": say("Ivo Renn","A torre de cobre marca a Catedral. Siga a estrada até a ponte do pedágio. Se a guarda apertar, vá pelo comboio e atravesse o vau. A médica também está precisando de uma mão.")
+		"doctor":
+			if jobs.get("clinica","")=="A": say("Lia","Téo já voltou para a enfermaria. Ouça: as bombas estão trabalhando outra vez.")
+			elif jobs.get("clinica","")=="B": say("Lia","Vendemos os últimos acumuladores. Por enquanto, só podemos atender de dia.")
+			elif CampaignState.valley.get("cell",false):
+				story("A última lâmpada","A célula cabe na caixa de distribuição da enfermaria.",{"A":"Ligar a clínica · +12 de vida","later":"Guardar a célula"},func(k):
+					if k=="A": finish_job("clinica","A"))
+			else:
+				story("A última lâmpada","A bomba parou. Tem uma célula na mina, a oeste. Davi carrega outra no comboio. Traga qualquer uma das duas.",{"yes":"Buscar uma célula","later":"Agora não"},func(k):
+					if k=="yes":
+						accept_job("clinica"))
+		"depot":
+			if CampaignState.valley.get("cell",false): say("Depósito","A caixa de células está vazia.")
+			elif is_instance_valid(actors.get("mine1")) or is_instance_valid(actors.get("mine2")): say("Depósito","Os desmontadores ainda guardam as caixas.")
+			else:
+				mark("cell",true)
+				say("Célula recuperada","Há carga suficiente para religar a enfermaria. Leve-a a Lia ou negocie com Davi.")
+		"trader":
+			if CampaignState.valley.get("cell",false) and jobs.get("clinica","") not in ["A","B"]:
+				story("Uma oferta de Davi","A célula vale uma boa lâmina. A clínica ainda espera por ela.",{"sell":"Vender a célula · +4 de ataque","keep":"Guardar para Lia"},func(k):
+					if k=="sell":finish_job("clinica","B"))
+			elif jobs.get("clinica","")=="em curso" and not CampaignState.valley.get("cell",false):
+				if not CampaignState.valley.get("seen_ford",false):
+					say("Carga de retorno","Davi aceita trocar a célula por uma rota segura. Reconheça o vau a noroeste do comboio e volte com a notícia.")
+					return
+				story("Carga de retorno","Davi tem uma célula reserva. Em troca, quer a localização de uma travessia que evite o pedágio.",{"deal":"Indicar o vau e receber a célula","later":"Sair"},func(k):
+					if k=="deal":mark("cell",true))
+			else: convoy_job()
+		"innkeeper":
+			if jobs.get("poco","") in ["A","B"]:say("Alzira","O rádio deixou de repetir a mesma madrugada.")
+			else:
+				story("Vozes no poço","Meu rádio capta a voz de uma engenheira. O sinal vem do relé junto ao vau, a leste da ponte.",{"yes":"Investigar o relé","later":"Sair"},func(k):
+					if k=="yes":
+						accept_job("poco"))
+		"relay":
+			if jobs.get("poco","")=="em curso":
+				story("A última transmissão","O relé guarda o pedido de uma engenheira para que avisem sua família.",{"A":"Transmitir a despedida · +12 de vida","B":"Preservar o registro · +4 de ataque"},func(k):finish_job("poco",k))
+			else:say("Relé de manutenção","O selo da pousada aparece gravado na tampa. Há uma voz presa à frequência.")
+		"veteran":
+			if jobs.get("armadura","") in ["A","B"]:say("Alda","Reconheço essa estrada. Obrigada por ter voltado.")
+			elif CampaignState.valley.get("record",false):
+				story("O nome na armadura","O registro descreve a evacuação que Alda tentou esquecer.",{"A":"Restituir a memória · +12 de vida","B":"Apagar o registro · +4 de ataque"},func(k):finish_job("armadura",k))
+			else:
+				story("O nome na armadura","Alda reconhece o brasão de Nara. Seu último registro de serviço ficou no posto do pedágio.",{"yes":"Recuperar o registro","later":"Sair"},func(k):
+					if k=="yes":
+						accept_job("armadura"))
+		"records":
+			if jobs.get("armadura","")=="em curso":
+				mark("record",true)
+				say("Arquivo recuperado","O nome de Alda consta da última ordem. Volte à entrada da Catedral.")
+			else:say("Arquivo do pedágio","Registros da guarda. A veterana junto à Catedral conhece o código.")
+		"patient":say("Téo","Já consigo respirar melhor." if jobs.get("clinica","")=="A" else "Lia disse para esperar aqui enquanto a enfermaria está escura.")
+		"cathedral":enter_region(2)
+		"palace":
+			if CampaignState.map_choice.is_empty():say("Palácio de Véspera","O portão exige a chave do arquivo da Catedral.")
+			else:enter_region(3)
+
+func accept_job(id:String)->void:
+	var previous:=MAP.tracked()
+	CampaignState.side[id]="em curso"
+	if previous.is_empty() and not land.sites.has(CampaignState.valley.get("destination","")):
+		CampaignState.valley["tracked_quest"]=id
+	checkpoint()
+	update_display()
+
+func convoy_job()->void:
+	var jobs:=CampaignState.side
+	if jobs.get("comboio","") in ["A","B"]:say("Davi","A carga chegou. A estrada volta a ter gente.")
+	elif is_instance_valid(actors.get("hound")):
+		story("O comboio sem bandeira","Um cão de escória ronda os eixos da segunda carroça. Ninguém atrela os animais enquanto ele estiver por perto.",{"yes":"Proteger o comboio","later":"Sair"},func(k):
+			if k=="yes":
+				accept_job("comboio"))
+	else:
+		story("O comboio sem bandeira","O caminho está livre. Davi espera sua indicação de destino.",{"A":"Enviar remédios à pousada · +12 de vida","B":"Abastecer a fronteira · +4 de ataque"},func(k):finish_job("comboio",k))
+
+func enter_region(ch:int)->void:
+	var label_name:="Catedral do Véu" if ch==2 else "Palácio de Véspera"
+	story(label_name,"Você poderá voltar ao vale pelo portão de entrada.",{"go":"Entrar","later":"Continuar explorando"},func(k):
+		if k=="go":
+			CampaignState.chapter=ch
+			checkpoint()
+			get_tree().change_scene_to_file("res://scenes/Cathedral.tscn" if ch==2 else "res://scenes/Finale.tscn"))
+
+func interface()->void:
+	overlay=CanvasLayer.new()
+	add_child(overlay)
+	overlay.add_child(vitals)
+	vitals.actor=_player
+	vitals.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	vitals.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var minimap:=preload("res://scripts/world/minimap.gd").new()
+	minimap.actor=_player
+	minimap.land=land
+	vitals.add_child(minimap)
+	var panel:=PanelContainer.new()
+	overlay.add_child(panel)
+	panel.anchor_left=1.
+	panel.anchor_right=1.
+	panel.offset_left=-323
+	panel.offset_right=-18
+	panel.offset_top=18
+	panel.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	panel.add_theme_stylebox_override("panel",preload("res://scripts/mission/reliquary_style.gd").frame(17,11))
+	var stack:=VBoxContainer.new()
+	panel.add_child(stack)
+	location=Label.new()
+	location.add_theme_font_override("font",preload("res://assets/hud/pixelify.ttf"))
+	location.modulate=Color("#f6ce95")
+	stack.add_child(location)
+	journal=Label.new()
+	journal.add_theme_font_override("font",preload("res://assets/hud/pixelify.ttf"))
+	journal.add_theme_font_size_override("font_size",14)
+	stack.add_child(journal)
+	prompt=Label.new()
+	prompt.add_theme_font_override("font",preload("res://assets/hud/pixelify.ttf"))
+	overlay.add_child(prompt)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	prompt.offset_left=-320
+	prompt.offset_right=320
+	prompt.offset_top=-102
+	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_constant_override("outline_size",6)
+	atlas=MAP.new()
+	atlas.land=land
+	atlas.actor=_player
+	atlas.process_mode=Node.PROCESS_MODE_ALWAYS
+	overlay.add_child(atlas)
+	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	atlas.hide()
+	process_mode=Node.PROCESS_MODE_PAUSABLE
+	atlas.gui_input.connect(func(e:InputEvent):
+		if e.is_action_pressed("valley_map") or e.is_action_pressed("ui_cancel"):close_map())
+	atlas.focus_mode=Control.FOCUS_ALL
+	atlas.destination_changed.connect(checkpoint)
+
+func close_map()->void:
+	atlas.hide()
+	get_tree().paused=false
+	get_viewport().set_input_as_handled()
+
+func _unhandled_input(e:InputEvent)->void:
+	if e.is_action_pressed("ui_cancel") and not get_tree().paused:
+		get_viewport().set_input_as_handled()
+		story("Acampamento","O vale conserva as trilhas descobertas e as escolhas de Nara.",{"resume":"Continuar explorando","save":"Salvar campanha","new":"Nova jornada"},func(k):
+			if k=="save":checkpoint()
+			elif k=="new":
+				story("Nova jornada","Começar outra campanha substitui o progresso atual e gera um novo vale. Os finais descobertos ficam no histórico.",{"cancel":"Manter minha campanha","reset":"Gerar outro vale"},func(action):
+					if action=="reset":_restart_campaign()))
+		return
+	if e.is_action_pressed("valley_map") and not get_tree().paused:
+		_play_sound(preload("res://assets/district/salvage/gui_click_2.mp3"),-17)
+		atlas.show()
+		atlas.queue_redraw()
+		atlas.grab_focus()
+		get_tree().paused=true
+		get_viewport().set_input_as_handled()
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(_player) and is_inside_tree():
+		checkpoint()
+
+func _physics_process(delta:float)->void:
+	if not is_instance_valid(journal):return
+	var p:=Vector2(_player.position.x,_player.position.z)
+	land.cutaway(p,_player.position.y,camera.global_position)
+	if not CampaignState.valley.get("outage",false) and not CampaignState.side.get("clinica","") in ["A","B"] and p.distance_to(land.sites.clinic)<8:
+		if outage_time<0.0:outage_time=0.0
+		outage_time+=delta
+		land.clinic_light.light_energy=2.3 if sin(outage_time*28.0)>.0 else .12
+		if outage_time>=.7:
+			mark("outage",true)
+			refresh_clinic()
+	update_interaction(p)
+	if not nearest.is_empty() and Input.is_action_just_pressed("interact"): interact(nearest)
+	target_time-=delta
+	if target_time<=0:
+		target_time=.12
+		update_display()
+	checkpoints+=delta
+	if checkpoints>SAVE_INTERVAL:
+		checkpoints=0
+		checkpoint()
+
+func update_interaction(p:Vector2)->void:
+	var candidates:Array[String]=[]
+	var closest_distance:=2.45
+	nearest=""
+	for id:String in folk:
+		var pos:Vector3=folk[id].node.position
+		if id in ["guest_bed","clinic_bed"]:
+			if id=="clinic_bed" and CampaignState.side.get("clinica","")!="A":continue
+			var room:Vector2=p-land.sites["inn" if id=="guest_bed" else "clinic"]
+			if absf(room.x)>3.05 or absf(room.y)>2.6 or _player.health>=_player.max_health:continue
+		var distance:=p.distance_to(Vector2(pos.x,pos.z))
+		if distance>=2.45:continue
+		candidates.append(id)
+		if distance<closest_distance:
+			closest_distance=distance
+			nearest=id
+	if chosen_interaction in candidates:
+		nearest=chosen_interaction
+	else:
+		chosen_interaction=""
+	if candidates.size()>1 and Input.is_action_just_pressed("cycle_interaction"):
+		nearest=candidates[(candidates.find(nearest)+1)%candidates.size()]
+		chosen_interaction=nearest
+	interaction_marker.visible=not nearest.is_empty()
+	if nearest.is_empty():
+		prompt.text=""
+		return
+	var target:Dictionary=folk[nearest]
+	var is_person:bool=target.get("person",false)
+	interaction_marker.global_position=target.node.global_position+Vector3.UP*(2.12 if is_person else 1.58)
+	var action:String={"records":"Ler registro","relay":"Examinar relé","depot":"Examinar caixa","cathedral":"Entrar","palace":"Examinar portão"}.get(nearest,"Conversar" if is_person else "Interagir")
+	if nearest=="depot":
+		var guards:=int(is_instance_valid(actors.get("mine1")))+int(is_instance_valid(actors.get("mine2")))
+		if CampaignState.valley.get("cell",false):action="Examinar caixa vazia"
+		elif guards==0:action="Recolher célula"
+		else:action="Examinar · %d na guarda"%guards
+	if nearest in ["guest_bed","clinic_bed"]:action="Recuperar %d PV"%(_player.max_health-_player.health)
+	if nearest=="ladder":action="Subir" if _player.position.y<1.35 else "Descer"
+	prompt.text="[E] %s · %s"%[action,target.title]
+	if candidates.size()>1:prompt.text+="     [F] Alternar"
+
+func update_display()->void:
+	var p:=Vector2(_player.position.x,_player.position.z)
+	var sector:="Estradas de Véspera"
+	var distance:=12.0
+	for id:String in land.sites:
+		var d:=p.distance_to(land.sites[id])
+		if d<4.5 and not CampaignState.valley.get("seen_"+id,false):
+			mark("seen_"+id,true)
+		if d<distance:
+			distance=d
+			sector=MAP.NAMES[id]
+	location.text="VALE DA FUNDIÇÃO   /   "+sector
+	var entries:=PackedStringArray()
+	for job:String in {"clinica":"Célula para Lia","comboio":"Proteger o comboio","armadura":"Registro de Alda","poco":"Relé do vau"}:
+		if CampaignState.side.get(job,"")=="em curso":
+			entries.append({"clinica":"Célula para Lia","comboio":"Proteger o comboio","armadura":"Registro de Alda","poco":"Relé do vau"}[job])
+	vitals.queue_redraw()
+	var tracked:=MAP.tracked()
+	var site:=MAP.destination(land.sites)
+	var meters:=roundi(p.distance_to(land.sites[site]))
+	var objective:="Procure o arquivo da Catedral" if CampaignState.map_choice.is_empty() else "Siga para o Palácio"
+	if not tracked.is_empty():objective=MAP.step(tracked)[1]
+	elif CampaignState.valley.get("destination","")==site:objective="Siga até o local marcado"
+	journal.text=objective+"\n"+str(MAP.NAMES[site])+(" · Você chegou" if meters<=4 else " · %d m"%meters)
+	if entries.size()>1:journal.text+="\n%d missões em curso"%entries.size()
+	journal.text+="\nMouse  Câmera   ·   Roda  Distância\nM  Mapa   ·   Esc  Pausa"
+	if not CampaignState.valley.get("arrived",false):journal.text+="\nWASD mover   ·   E conversar   ·   J atacar"
+	# Keep foes on the sloping banks as they leave their camps.
+	for id:String in actors:
+		if is_instance_valid(actors[id]):
+			var enemy:Node3D=actors[id]
+			var pos:=enemy.position
+			pos.y=land.elevation(pos.x,pos.z)
+			if absf(pos.x-land.bridge_x)<1.48 and absf(pos.z-land.river(land.bridge_x))<6:pos.y=maxf(pos.y,.06)
+			enemy.position=pos

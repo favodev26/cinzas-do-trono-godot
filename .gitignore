@@ -1,0 +1,9 @@
+.godot/
+build/
+export_templates/
+feature_profiles/
+modules/
+script_templates/
+text_editor_themes/
+*.tmp
+*.bak

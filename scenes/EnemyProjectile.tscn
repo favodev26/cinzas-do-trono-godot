@@ -1,0 +1,63 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/EnemyProjectile.gd" id="1"]
+
+[sub_resource type="StandardMaterial3D" id="Material_bolt"]
+shading_mode = 0
+albedo_color = Color(1, 0.56, 0.12, 1)
+
+[sub_resource type="StandardMaterial3D" id="Bolt_steel"]
+albedo_color = Color(0.39, 0.24, 0.16, 1)
+metallic = 0.35
+
+[sub_resource type="CylinderMesh" id="Mesh_bolt"]
+material = SubResource("Bolt_steel")
+top_radius = 0.024
+bottom_radius = 0.024
+height = 0.48
+radial_segments = 6
+
+[sub_resource type="CylinderMesh" id="Bolt_tip"]
+material = SubResource("Material_bolt")
+top_radius = 0.0
+bottom_radius = 0.079
+height = 0.17
+radial_segments = 4
+
+[sub_resource type="BoxMesh" id="Bolt_fin"]
+material = SubResource("Material_bolt")
+size = Vector3(0.12, 0.014, 0.105)
+
+[sub_resource type="SphereShape3D" id="Shape_bolt"]
+radius = 0.2
+
+[node name="EnemyProjectile" type="Area3D"]
+collision_layer = 0
+collision_mask = 3
+monitorable = false
+script = ExtResource("1")
+
+[node name="Visual" type="MeshInstance3D" parent="."]
+rotation = Vector3(-1.5707963, 0, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_bolt")
+
+[node name="Ponta" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.31, 0)
+cast_shadow = 0
+mesh = SubResource("Bolt_tip")
+
+[node name="Pena" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0.19)
+rotation = Vector3(0, 0, 0.7854)
+cast_shadow = 0
+mesh = SubResource("Bolt_fin")
+
+[node name="PenaOposta" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0.19)
+rotation = Vector3(0, 0, -0.7854)
+cast_shadow = 0
+mesh = SubResource("Bolt_fin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_bolt")
