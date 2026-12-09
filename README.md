@@ -4,7 +4,7 @@ RPG de ação 3D em terceira pessoa que mistura fantasia medieval e cyberpunk, d
 
 ## Jogar no Windows
 
-Baixe o [jogo para Windows 64 bits](https://github.com/favodev26/cinzas-do-trono-godot/raw/refs/heads/main/distribuicao/Cinzas-do-Trono-Windows-x64.zip), extraia o ZIP e dê dois cliques em **Cinzas do Trono.exe**. O executável já inclui o jogo e o motor Godot.
+Abra o [arquivo do jogo para Windows 64 bits](distribuicao/Cinzas-do-Trono-Windows-x64.zip) no GitHub e clique em **Download raw file**. Extraia o ZIP e dê dois cliques em **Cinzas do Trono.exe**. O executável já inclui o jogo e o motor Godot.
 
 ## Abrir o projeto
 
