@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://assets/relevo.gdshaderinc"
 
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float relief : hint_range(0.0, 1.0) = 0.55;
@@ -31,5 +32,6 @@ void fragment() {
 	float vein = 1.0 - smoothstep(0.008, 0.042, seam);
 	float patina = 0.65 + 0.39 * cloud + 0.21 * fleck - 0.07 * vein;
 	ALBEDO = COLOR.rgb * tint.rgb * mix(1.0, patina, relief);
+	NORMAL=relief_normal(NORMAL,VERTEX,relief*(.021*cloud+.006*fleck-.009*vein));
 	ROUGHNESS = 0.68 + 0.27 * cloud;
 }

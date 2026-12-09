@@ -52,4 +52,5 @@ static func grow(land:Node3D,seed_value:int)->void:
 		node.multimesh=batch
 		node.material_override=material
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.extra_cull_margin=.2
 		land.add_child(node)

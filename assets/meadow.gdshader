@@ -1,12 +1,13 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, world_vertex_coords;
+#include "res://assets/vale_vento.gdshaderinc"
 varying float height;
 void vertex(){
-	vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	height=UV.y;
-	float wind=sin(p.x*1.4+p.z*.71+TIME*1.55)*.045+sin(p.z*2.8-TIME*.93)*.016;
-	VERTEX.x+=wind*height*height;
-	VERTEX.z+=.46*wind*height;
+	vec2 gust=valley_wind(VERTEX.xz,TIME);
+	float flick=sin(dot(VERTEX.xz,vec2(2.15,1.1))-TIME*3.6);
+	VERTEX.xz+=(.096*gust+.024*flick*WIND_HEADING)*height*height;
+	NORMAL=normalize(NORMAL+vec3(gust.x,0.,gust.y)*height*.12);
 }
 void fragment(){
 	ALBEDO=COLOR.rgb*mix(.62,1.03,height);

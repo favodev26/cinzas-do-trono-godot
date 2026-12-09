@@ -205,7 +205,7 @@ func prepare_plants(seed_value:int)->void:
 	var herbs:=preload("res://scripts/world/meadow.gd")
 	var shapes:=preload("res://scripts/world/frontier_plants.gd")
 	plant_meshes={"pine_a":world.PINES[0],"pine_b":world.PINES[1],"apple_a":world.ORCHARD[0],"apple_b":world.ORCHARD[1],
-			"stone":world.meshes.rock,"grass":herbs.patch(plant_rng,false),"reed":herbs.patch(plant_rng,true),"bloom":shapes.bloom(plant_rng)}
+			"stone_a":world.meshes.outcrops[0],"stone_b":world.meshes.outcrops[1],"grass":herbs.patch(plant_rng,false),"reed":herbs.patch(plant_rng,true),"bloom":shapes.bloom(plant_rng)}
 	var blades:=ShaderMaterial.new()
 	blades.shader=preload("res://assets/meadow.gdshader")
 	var petals:=StandardMaterial3D.new()
@@ -243,7 +243,7 @@ func plant_tile(x:int,z:int)->void:
 			obstacles.append([foot+Vector3.UP*1.45,trunk_shape])
 		elif i%4==0 or (area==3 and i%3==0):
 			var scale_factor:=t*rng.randf_range(.4,1.45)
-			put(batches,"stone",foot,Vector3(2.9,2.1,2.1)*scale_factor)
+			put(batches,"stone_a" if (i+floori(p.x))%2==0 else "stone_b",foot,Vector3(2.9,2.1,2.1)*scale_factor)
 			if scale_factor>.95:obstacles.append([foot,boulder_shape])
 		else:
 			var kind:="reed" if area==1 else "grass"
@@ -257,15 +257,17 @@ func plant_tile(x:int,z:int)->void:
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=plant_meshes[key]
 		var small:=plant_materials.has(key)
-		mm.use_colors=key=="stone"
+		var stone:=key.begins_with("stone_")
+		mm.use_colors=stone
 		mm.instance_count=batches[key].size()
 		for i in mm.instance_count:
 			mm.set_instance_transform(i,batches[key][i])
-			if key=="stone":
+			if stone:
 				mm.set_instance_color(i,Color("#786e61"))
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mm
-		group.material_override=plant_materials.get(key,world.wilderness if key=="stone" else world.tree_material)
+		group.material_override=plant_materials.get(key,world.wilderness if stone else world.tree_material)
+		if not stone:group.extra_cull_margin=.2 if small else 1.
 		if small:group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.visibility_range_end=65. if small else 240.
 		group.visibility_range_end_margin=14.

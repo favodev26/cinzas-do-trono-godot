@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, world_vertex_coords;
+#include "res://assets/vale_vento.gdshaderinc"
 uniform sampler2D sprays : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 hero = vec3(0.,-99.,0.);
 varying vec3 world;
@@ -8,9 +9,19 @@ varying float leaf;
 void vertex() {
 	vec3 root=MODEL_MATRIX[3].xyz;
 	leaf=UV2.y;
-	float gust=sin(TIME*1.15+root.x*.15+root.z*.11)+.31*sin(TIME*2.03+VERTEX.y*1.6+root.z*.19);
-	VERTEX.xz+=vec2(.073,.026)*gust*UV2.x;
-	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	vec3 rest=VERTEX-root;
+	float h=max(rest.y,0.);
+	float lever=smoothstep(.65,4.9,h);
+	float outer=smoothstep(.42,2.15,length(rest.xz))*smoothstep(.75,2.05,h);
+	// Wood and leaf bases follow one bend. Only the free end of a spray flutters.
+	vec2 gust=valley_wind(root.xz+rest.xz*.42,TIME-.08*h);
+	float bend=(.052*h+.10*outer)*lever;
+	float tip=smoothstep(.16,.86,UV2.x)*leaf;
+	float ripple=sin(dot(VERTEX.xz,vec2(1.6,.88))-TIME*3.6+.9*h);
+	VERTEX.xz+=gust*(bend+.076*tip)+WIND_HEADING*(.043*ripple*tip);
+	VERTEX.y+=.048*ripple*tip-.028*dot(gust,gust)*lever;
+	NORMAL=normalize(NORMAL+vec3(gust.x*.09,-.015, gust.y*.09)*(lever+tip));
+	world=VERTEX;
 }
 
 void fragment() {

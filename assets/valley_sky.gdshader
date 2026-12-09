@@ -38,8 +38,13 @@ void sky() {
 	// A stretched layer over the valley gives distant clouds a narrow profile.
 	vec2 uv=d.xz/max(.12,h+.10)*vec2(1.35,2.5)+drift;
 	float cloud=field(uv)*.57+field(uv*2.11+13.)*.28+field(uv*4.3-7.)*.15;
-	float cover=smoothstep(.50,.68,cloud)*smoothstep(.015,.12,h);
-	vec3 cloud_tone=mix(mist.rgb*.78,mist.rgb*1.12,smoothstep(.51,.69,cloud));
-	color=mix(color,cloud_tone,cover*.76);
+	float cover=smoothstep(.49,.67,cloud)*smoothstep(.015,.12,h);
+	vec2 sunward=solar_direction.xz*.11;
+	float near_sun=field(uv+sunward)*.57+field((uv+sunward)*2.11+13.)*.28;
+	float rim=clamp((cloud-(near_sun+.075))*5.,0.,1.);
+	vec3 underside=mist.rgb*vec3(.69,.74,.83);
+	vec3 cloud_tone=mix(mist.rgb*1.04,underside,smoothstep(.57,.80,cloud));
+	cloud_tone+=vec3(.19,.15,.10)*rim*(1.-darkness);
+	color=mix(color,cloud_tone,cover*.86);
 	COLOR=mix(horizon.rgb*.85,color,smoothstep(-.16,.02,d.y));
 }

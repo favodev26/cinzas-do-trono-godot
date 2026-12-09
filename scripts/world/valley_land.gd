@@ -138,6 +138,7 @@ func build(seed_value:int,start_hour:=DAYLIGHT.FIRST_HOUR)->void:
 	pebble.rings=2
 	pebble.height=1
 	meshes={"box":BoxMesh.new(),"post":cylinder,"rock":pebble}
+	meshes.outcrops=[outcrop(476),outcrop(1297)]
 	tree_material.shader=preload("res://assets/forest/arvores.gdshader")
 	tree_material.set_shader_parameter("sprays",preload("res://assets/forest/folhagem.png"))
 	var spire:=CylinderMesh.new()
@@ -276,6 +277,7 @@ func water()->void:
 	n.mesh=st.commit()
 	n.material_override=ShaderMaterial.new()
 	n.material_override.shader=preload("res://assets/valley_water.gdshader")
+	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 
 func bridge()->void:
@@ -710,6 +712,34 @@ func cathedral_front(g:Node3D,stone:Color)->void:
 	var jewel:=emblem(g,PackedVector2Array([Vector2(-.19,0),Vector2(0,.21),Vector2(.19,0),Vector2(0,-.21)]),enamel(Color("#ffd79c")))
 	jewel.position=center
 
+func outcrop(shape_seed:int)->ArrayMesh:
+	var form := RandomNumberGenerator.new()
+	form.seed=shape_seed
+	var rings := PackedVector3Array()
+	const SIDES := 9
+	for side in SIDES:
+		var angle := (side+form.randf_range(-.20,.20))*TAU/SIDES
+		var radial := Vector3(cos(angle),0.,sin(angle))*form.randf_range(.41,.56)
+		rings.append(radial*.87-Vector3.UP*.22)
+		rings.append(radial+Vector3.UP*form.randf_range(.06,.22))
+		rings.append(radial*form.randf_range(.54,.87)+Vector3(.055,.42+.13*radial.x+form.randf_range(-.08,.05),.025))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in SIDES:
+		var i:=side*3
+		var j:=((side+1)%SIDES)*3
+		var cap:=Vector3(.08,.48,.035)
+		for tri:Array in [[rings[i],rings[j],rings[i+1]],[rings[j],rings[j+1],rings[i+1]],
+				[rings[i+1],rings[j+1],rings[i+2]],[rings[j+1],rings[j+2],rings[i+2]],[cap,rings[i+2],rings[j+2]]]:
+			var n:Vector3=(tri[2]-tri[0]).cross(tri[1]-tri[0]).normalized()
+			var tone:=form.randf_range(.84,1.)
+			for v:Vector3 in tri:
+				st.set_normal(n)
+				st.set_color(Color(tone,tone,tone))
+				st.set_uv2(Vector2(1.,0.))
+				st.add_vertex(v)
+	return st.commit()
+
 func scatter()->void:
 	var g:=group(Vector3.ZERO)
 	var grass:=Color("#586a49")
@@ -734,7 +764,7 @@ func scatter()->void:
 			collider(self,pos+Vector3.UP*h*.48,Vector3(.29,h,.29))
 		elif roll<.48:
 			var extent:=Vector3(rng.randf_range(.68,2.6),rng.randf_range(.46,1.45),rng.randf_range(.75,2.4))
-			rock(g,pos,extent,STONE.darkened(rng.randf_range(.05,.26)))
+			piece(g,meshes.outcrops[j%2],pos,extent,STONE.darkened(rng.randf_range(.05,.26)))
 			if extent.y>1:collider(self,pos,extent*.66)
 		else:
 			for k in 3:
@@ -762,6 +792,7 @@ func scatter()->void:
 		var node:=MultiMeshInstance3D.new()
 		node.multimesh=batch
 		node.material_override=tree_material if geometry==ASH or geometry in ORCHARD else wilderness
+		if node.material_override==tree_material:node.extra_cull_margin=1.
 		g.add_child(node)
 
 func road_lantern(parent:Node3D,bracket:Vector3)->void:

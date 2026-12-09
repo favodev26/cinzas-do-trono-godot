@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://assets/relevo.gdshaderinc"
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform float span;
 varying vec2 ground;
@@ -45,5 +46,6 @@ void fragment() {
 	              * smoothstep(.50,.78,scatter+.35*(patch-.5))*(1.-smoothstep(.025,.10,pixel))*(1.-furrow);
 	clay = mix(clay, mix(vec3(.26,.22,.17),vec3(.46,.40,.32),center.y),stone*.84);
 	ALBEDO = mix(soil,clay,trail);
+	NORMAL = relief_normal(NORMAL,VERTEX,trail*(.008*grit+.011*stone-.027*furrow));
 	ROUGHNESS = .98-.12*trail*furrow;
 }
