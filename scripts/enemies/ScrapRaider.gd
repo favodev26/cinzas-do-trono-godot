@@ -22,6 +22,7 @@ var _warning_fill: MeshInstance3D
 var _ring_material: StandardMaterial3D
 var _fill_material: StandardMaterial3D
 var _steering_side := 1.0
+var terrain_height:Callable
 var _pose_nodes: Dictionary[StringName, Node3D] = {}
 var _rest_transforms: Dictionary[StringName, Transform3D] = {}
 var _walk_cycle := 0.0
@@ -133,15 +134,24 @@ func _has_clear_strike() -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(trace).is_empty()
 
 func _steer(forward: Vector3) -> Vector3:
-	if not test_move(global_transform, forward * 0.72):
+	if _step_is_clear(forward * 0.72):
 		return forward
 	for angle: float in [42.0, 75.0, 112.0]:
 		for side: float in [_steering_side, -_steering_side]:
 			var detour := forward.rotated(Vector3.UP, deg_to_rad(angle * side))
-			if not test_move(global_transform, detour * 0.58):
+			if _step_is_clear(detour * 0.58):
 				_steering_side = side
 				return detour
 	return Vector3.ZERO
+
+func _step_is_clear(motion:Vector3)->bool:
+	var start:=global_transform
+	if terrain_height.is_valid():
+		var next:=start.origin+motion
+		motion.y=terrain_height.call(next.x,next.z)-start.origin.y
+		# Keep the steering probe just above the earth as it follows the grade.
+		start.origin.y+=.12
+	return not test_move(start,motion)
 
 func _bind_model_pivots() -> void:
 	var model := get_node_or_null("CharacterModel") as Node3D

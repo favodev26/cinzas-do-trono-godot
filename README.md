@@ -2,9 +2,13 @@
 
 RPG de ação 3D em terceira pessoa que mistura fantasia medieval e cyberpunk, desenvolvido em Godot 4.
 
+## Jogar no Windows
+
+Baixe o [jogo para Windows 64 bits](https://github.com/favodev26/cinzas-do-trono-godot/raw/refs/heads/main/distribuicao/Cinzas-do-Trono-Windows-x64.zip), extraia o ZIP e dê dois cliques em **Cinzas do Trono.exe**. O executável já inclui o jogo e o motor Godot.
+
 ## Abrir o projeto
 
-1. Instale o Godot 4.
+1. Instale o Godot 4.7.2.
 2. Clone este repositório.
 3. Importe `project.godot` no Godot.
 4. Pressione F5 para executar o jogo.
@@ -13,14 +17,14 @@ O projeto inclui três capítulos, quatro missões secundárias, cinco tipos de 
 
 ## Vale da Fundição
 
-Uma nova campanha começa na oficina de Ivo. O vale aberto liga doze marcos por estradas, uma ponte guardada e um vau. O mapa usa a semente da campanha para reconstruir o rio, as trilhas, os arredores da mina e a vegetação. Cinco edifícios têm interiores no mesmo mapa.
+Uma nova campanha começa na oficina de Ivo. O vale procedural tem 768 metros de lado, 21 destinos e estradas que atravessam o pomar e o pinhal. A semente da campanha determina os arredores da mina, a vegetação e o traçado das rotas. Cinco edifícios têm interiores no mesmo mapa.
 
 Use **M** para consultar o mapa e **E** para conversar ou interagir. A clínica, o comboio, o relé do vau e o arquivo do pedágio fazem parte de quatro missões opcionais. A Catedral guarda o mapa exigido pelo Palácio. Ambos possuem um portão de retorno ao vale. O jogo salva a posição durante a exploração e registra escolhas, descobertas e acampamentos vencidos.
 
 ## Controles
 
 - Mouse para girar a câmera e roda para ajustar a distância. A besta mira no ponto central da tela.
-- WASD ou setas para mover Nara em relação à câmera.
+- WASD ou setas para mover Nara em relação à câmera. Segure Shift para caminhar.
 - Espaço: esquivar
 - J ou botão esquerdo: ataque
 - K ou botão direito: golpe pesado

@@ -17,12 +17,17 @@ signal cooldowns_changed(
 
 const BOLT_SCENE: PackedScene = preload("res://scenes/PlayerBolt.tscn")
 const BLADE_TRAIL = preload("res://scripts/player/blade_trail.gd")
+const FOLLOW_THROUGH = preload("res://scripts/player/nara_follow_through.gd")
+const GAITS := [&"fundicao/Run",&"passos/Caminhar"]
 
 # Contact times correspond to Blender keys at 30 fps (the first key is frame 1).
 const ROLL_LENGTH := 18.0 / 30.0
 const HEAVY_CONTACT := 15.0 / 30.0
 const BOLT_RELEASE := 9.0 / 30.0
 const PULSE_RELEASE := 11.0 / 30.0
+const WALK_SPEED := 1.30
+# The planted foot travels about 0.55 m during half the imported walk cycle.
+const WALK_STRIDE_SPEED := 0.85
 
 @export var move_speed: float = 5.0
 @export var acceleration: float = 24.0
@@ -67,6 +72,7 @@ var _slash_mesh: ImmediateMesh
 var _slash_material: StandardMaterial3D
 var _bolt_muzzle: Node3D
 var _trail:BLADE_TRAIL
+var _cloth: FOLLOW_THROUGH
 
 func _ready() -> void:
 	health = max_health
@@ -84,8 +90,14 @@ func _ready() -> void:
 	var animation_players := find_children("*", "AnimationPlayer", true, false)
 	if not animation_players.is_empty():
 		_animation = animation_players[0] as AnimationPlayer
+		_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 		if _animation.has_animation(&"Run"):
 			_animation.add_animation_library(&"fundicao",preload("res://assets/characters/nara/movimentos.res"))
+			_animation.add_animation_library(&"passos",preload("res://assets/characters/nara/marcha.res"))
+			var skeletons := find_children("*","Skeleton3D",true,false)
+			if not skeletons.is_empty():
+				_cloth = FOLLOW_THROUGH.new()
+				skeletons[0].add_child(_cloth)
 		for clip in [&"Idle", &"Run"]:
 			if _animation.has_animation(clip):
 				_animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -99,6 +111,7 @@ func prepare_sword_draw() -> void:
 
 func draw_sword() -> void:
 	if _animation and _animation.has_animation(&"DrawSword"):
+		_animation.speed_scale = 1.0
 		_animation.play(&"DrawSword", 0.0)
 		_animation.seek(0.0, true)
 		_motion_clip_time = _animation.get_animation(&"DrawSword").length
@@ -122,6 +135,8 @@ func _physics_process(delta: float) -> void:
 		_emit_cooldowns()
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var walking := InputMap.has_action("walk") and Input.is_action_pressed("walk")
+	var desired_speed := input_dir.length() * (WALK_SPEED if walking else move_speed)
 	var direction := Vector3(input_dir.x, 0.0, input_dir.y).normalized()
 	var camera := get_viewport().get_camera_3d()
 	if camera != null:
@@ -160,7 +175,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = _lunge_direction.x * 3.0
 		velocity.z = _lunge_direction.z * 3.0
 	else:
-		var target_velocity := direction * move_speed
+		var target_velocity := direction * desired_speed
 		if _attack_lock_timer > 0.0:
 			target_velocity = Vector3.ZERO
 		velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
@@ -171,12 +186,21 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
-	if _dodge_timer <= 0.0 and _motion_clip_time <= 0.0:
-		var moving := Vector2(velocity.x, velocity.z).length_squared() > 0.2
-		if moving:
-			_play_animation(&"fundicao/Run", clampf(Vector2(velocity.x, velocity.z).length() / move_speed, 0.55, 1.1))
-		else:
-			_play_animation(&"fundicao/Guard" if _guard_time>0.0 else &"Idle")
+	var actual := get_real_velocity()
+	var speed := Vector2(actual.x,actual.z).length()
+	if _cloth:
+		_cloth.follow(delta,rotation.y,speed)
+	if _animation and _motion_clip_time > 0.0 and _attack_lock_timer <= 0.0 and desired_speed > 0.0:
+		if _animation.current_animation in [&"fundicao/Attack",&"HeavyAttack"] and speed > .18:
+			_motion_clip_time = 0.0
+	if _dodge_timer > 0.0 or _motion_clip_time > 0.0:
+		return
+	if speed < .18:
+		_play_animation(&"fundicao/Guard" if _guard_time>0.0 else &"Idle")
+	elif desired_speed <= WALK_SPEED+.15 and (desired_speed > 0.0 or (_animation and _animation.current_animation == &"passos/Caminhar")):
+		_play_animation(&"passos/Caminhar",clampf(speed/WALK_STRIDE_SPEED,.48,1.65))
+	else:
+		_play_animation(&"fundicao/Run",clampf(speed/move_speed,.55,1.1))
 
 func _start_dodge(direction: Vector3) -> void:
 	if _dodge_cooldown_timer > 0.0 or _dodge_timer > 0.0 or _attack_lock_timer > 0.0:
@@ -480,8 +504,14 @@ func _play_animation(clip: StringName, rate: float = 1.0) -> void:
 			_animation.play(clip, 0.04)
 		return
 	if _animation.has_animation(clip) and _animation.current_animation != clip:
-		var blend:=0.13 if clip in [&"Idle",&"fundicao/Guard",&"fundicao/Run"] else 0.055
+		var keep_step := clip in GAITS and _animation.current_animation in GAITS
+		var phase := 0.0
+		if keep_step:
+			phase = fposmod(_animation.current_animation_position/_animation.current_animation_length,1.0)
+		var blend:=0.15 if clip in GAITS or clip in [&"Idle",&"fundicao/Guard"] else 0.055
 		_animation.play(clip, blend)
+		if keep_step:
+			_animation.seek(phase*_animation.get_animation(clip).length)
 
 func take_damage(amount: int, _source: Node = null) -> void:
 	if _dead or _invulnerability_timer > 0.0 or amount <= 0:

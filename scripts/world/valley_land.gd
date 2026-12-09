@@ -5,12 +5,17 @@ var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var sites: Dictionary
 var roads: Array = []
+var navigation:=preload("res://scripts/world/valley_routes.gd").new()
 var buildings := {}
 var materials := {}
 var meshes := {}
 var clinic_windows: Array[MeshInstance3D] = []
 var clinic_sign: MeshInstance3D
 var wilderness:=ShaderMaterial.new()
+var tree_material := ShaderMaterial.new()
+const ORCHARD := [preload("res://assets/forest/macieira_a.res"),preload("res://assets/forest/macieira_b.res")]
+const ASH := preload("res://assets/forest/freixo.res")
+const PINES := [preload("res://assets/forest/pinheiro_a.res"),preload("res://assets/forest/pinheiro_b.res")]
 var timber_materials := {}
 var mine_stone:=ShaderMaterial.new()
 var slate := ShaderMaterial.new()
@@ -20,7 +25,13 @@ var phase := 0.0
 var bridge_x := 0.0
 var ford_x := 22.0
 var bridge_cover:=Node3D.new()
-const EXTENT := 48
+const FRONTIER := preload("res://scripts/world/frontier.gd")
+const EXTENT := FRONTIER.EXTENT
+var frontier := FRONTIER.new()
+const DAYLIGHT := preload("res://scripts/world/valley_daylight.gd")
+var daylight:=DAYLIGHT.new()
+var core_sites: Array
+var core_roads: Array
 const WOOD := Color("#604237")
 const PLANK := Color("#966747")
 const IRON := Color("#333c45")
@@ -33,13 +44,20 @@ func river(x: float) -> float:
 	return -8.0+2.7*sin(x*.085+phase)+1.4*cos(x*.14-phase)
 
 func elevation(x:float,z:float) -> float:
+	if frontier.world!=null and maxf(absf(x),absf(z))>FRONTIER.CORE:
+		return frontier.surface(x,z)
+	return core_height(x,z)
+
+func core_height(x:float,z:float)->float:
 	var bank := smoothstep(2.1,5.3,absf(z-river(x)))
 	var bed := lerpf(-1.45,-.45,1.0-smoothstep(1.8,3.5,absf(x-ford_x)))
 	var ridge := smoothstep(33.0,50.0,absf(x))*maxf(0,2.1+3.7*noise.get_noise_2d(x,z))
 	var depot_edge:=maxf(absf(x-35.),absf(z-20.))
 	ridge *= smoothstep(7.,11.,depot_edge)
-	var meadow := smoothstep(3.2,8.5,road_distance(Vector2(x,z))) * smoothstep(5.4,10.0,absf(z-river(x)))
-	for center:Vector2 in sites.values():
+	var distance_to_road:=road_distance(Vector2(x,z))
+	ridge*=1.-.93*smoothstep(36.,44.,maxf(absf(x),absf(z)))*(1.-smoothstep(2.4,7.5,distance_to_road))
+	var meadow := smoothstep(3.2,8.5,distance_to_road) * smoothstep(5.4,10.0,absf(z-river(x)))
+	for center:Vector2 in core_sites:
 		meadow *= smoothstep(6.2,9.6,Vector2(x,z).distance_to(center))
 	return lerpf(bed,.0,bank)+ridge+meadow*smoothstep(7.,11.,depot_edge)*(.52+.95*noise.get_noise_2d(x*1.4,z*1.4))
 
@@ -103,7 +121,7 @@ func group(p:Vector3)->Node3D:
 	add_child(n)
 	return n
 
-func build(seed_value:int)->void:
+func build(seed_value:int,start_hour:=DAYLIGHT.FIRST_HOUR)->void:
 	rng.seed=seed_value
 	noise.seed=seed_value%2147483647
 	noise.frequency=.074
@@ -120,7 +138,8 @@ func build(seed_value:int)->void:
 	pebble.rings=2
 	pebble.height=1
 	meshes={"box":BoxMesh.new(),"post":cylinder,"rock":pebble}
-	meshes.leaves=leaf_cluster()
+	tree_material.shader=preload("res://assets/forest/arvores.gdshader")
+	tree_material.set_shader_parameter("sprays",preload("res://assets/forest/folhagem.png"))
 	var spire:=CylinderMesh.new()
 	spire.top_radius=0
 	spire.bottom_radius=.5
@@ -153,6 +172,9 @@ func build(seed_value:int)->void:
 	trail([sites.mill+Vector2(0,4),sites.forge+Vector2(0,4)])
 	trail([sites.lodge+Vector2(0,4),sites.palace+Vector2(0,4)])
 	trail([sites.convoy,Vector2(32,15),sites.depot_yard])
+	core_sites=sites.values()
+	core_roads=roads.duplicate()
+	frontier.plan(self,seed_value)
 	terrain()
 	water()
 	bridge()
@@ -170,10 +192,12 @@ func build(seed_value:int)->void:
 	old_aqueduct()
 	scatter()
 	preload("res://scripts/world/meadow.gd").grow(self,seed_value)
-	lighting()
-	for side:int in [-1,1]:
-		collider(self,Vector3(side*47,2,0),Vector3(1,9,95))
-		collider(self,Vector3(0,2,side*47),Vector3(95,9,1))
+	add_child(frontier)
+	frontier.build(seed_value)
+	daylight.install(self,seed_value,start_hour)
+	var crossings:=PackedVector2Array([sites.bridge,sites.ford])
+	for x in frontier.bridges:crossings.append(Vector2(x,river(x)))
+	navigation.build(roads,river,crossings)
 
 func trail(stops:Array)->void:
 	var path:=PackedVector2Array()
@@ -188,7 +212,7 @@ func trail(stops:Array)->void:
 
 func road_distance(p:Vector2)->float:
 	var best:=100.0
-	for path:PackedVector2Array in roads:
+	for path:PackedVector2Array in core_roads:
 		for i in range(1,path.size()):
 			var d:=Geometry2D.get_closest_point_to_segment(p,path[i-1],path[i]).distance_to(p)
 			best=minf(best,d)
@@ -236,7 +260,7 @@ func terrain()->void:
 func water()->void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x in range(-48,48):
+	for x in range(-EXTENT,EXTENT):
 		for lane in range(-4,4):
 			for corner:Vector2i in [Vector2i(0,0),Vector2i(1,0),Vector2i(0,1),Vector2i(1,0),Vector2i(1,1),Vector2i(0,1)]:
 				var xx:=x+corner.x
@@ -333,6 +357,7 @@ func house(id:String,tint:Color)->void:
 		box(cover,Vector3(side*2.2,1.55,2.88),Vector3(.95,.76,.08),IRON)
 		var pane:=box(cover,Vector3(side*2.2,1.56,2.935),Vector3(.75,.52,.035),Color("#cb9563") if id!="clinic" else TEAL.darkened(.55))
 		if id=="clinic":clinic_windows.append(pane)
+		else:pane.material_override=daylight.glass
 		box(cover,Vector3(side*2.2,1.56,2.96),Vector3(.065,.58,.04),WOOD)
 	upper_house(cover,id)
 	box(cover,Vector3(0,2.48,2.78),Vector3(2.2,.25,.28),WOOD)
@@ -484,8 +509,8 @@ func upper_house(cover:Node3D,id:String)->void:
 			var p:=Vector3(side*(half+.025),(top+2.5)*.5,z)
 			box(cover,p,Vector3(.09,.80,.79),WOOD)
 			var glass:=box(cover,p+Vector3.RIGHT*side*.062,Vector3(.06,.61,.58),EMBER)
-			glass.material_override=enamel(Color("#f7b567"))
 			if id=="clinic":clinic_windows.append(glass)
+			else:glass.material_override=daylight.glass
 			box(cover,p+Vector3.RIGHT*side*.1,Vector3(.045,.64,.065),WOOD)
 	for side:int in [-1,1]:
 		beam(cover,Vector3(side*2.75,top+.12,2.95),Vector3(side*.75,top+rise*.70,2.95),.14,WOOD)
@@ -493,7 +518,7 @@ func upper_house(cover:Node3D,id:String)->void:
 		guild_sign(cover,id)
 	else:
 		var attic:=box(cover,Vector3(0,top+.55,2.98),Vector3(.62,.67,.09),EMBER)
-		attic.material_override=enamel(Color("#ffd28f"))
+		attic.material_override=daylight.glass
 		box(cover,Vector3(0,top+.55,3.04),Vector3(.08,.73,.07),WOOD)
 	if id=="inn" or id=="clinic":
 		var dormer:=Node3D.new()
@@ -505,8 +530,8 @@ func upper_house(cover:Node3D,id:String)->void:
 		pitched_roof(dormer,.91,.82,1.82,.55)
 		box(dormer,Vector3(0,.48,.78),Vector3(.67,.76,.09),WOOD)
 		var glass:=box(dormer,Vector3(0,.48,.84),Vector3(.48,.57,.04),EMBER)
-		glass.material_override=enamel(Color("#edbc78"))
 		if id=="clinic":clinic_windows.append(glass)
+		else:glass.material_override=daylight.glass
 
 func guild_sign(cover:Node3D,id:String)->void:
 	var signboard:=Node3D.new()
@@ -685,38 +710,6 @@ func cathedral_front(g:Node3D,stone:Color)->void:
 	var jewel:=emblem(g,PackedVector2Array([Vector2(-.19,0),Vector2(0,.21),Vector2(.19,0),Vector2(0,-.21)]),enamel(Color("#ffd79c")))
 	jewel.position=center
 
-func leaf_cluster()->ArrayMesh:
-	var st:=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var vertices:=PackedVector3Array()
-	var rng_shape:=RandomNumberGenerator.new()
-	rng_shape.seed=419
-	const SIDES:=12
-	for row in 5:
-		var radius:float=[.08,.49,.56,.39,.07][row]
-		for j in SIDES:
-			var angle:=TAU*(j+.33*(row%2))/SIDES
-			var r:=radius*rng_shape.randf_range(.76,1.24)
-			vertices.append(Vector3(cos(angle)*r, -.42+.22*row+rng_shape.randf_range(-.062,.065),sin(angle)*r))
-	for row in 4:
-		for j in SIDES:
-			var a:=row*SIDES+j
-			var b:=row*SIDES+(j+1)%SIDES
-			for ids:Array in [[a,b,a+SIDES],[b,b+SIDES,a+SIDES]]:
-				var light:=rng_shape.randf_range(.68,.96)+.035*row
-				for i:int in ids:
-					st.set_smooth_group(-1)
-					st.set_color(Color(light,light,light*.98))
-					st.add_vertex(vertices[i])
-	for j in SIDES:
-		var k:=(j+1)%SIDES
-		for vertex:Vector3 in [vertices[4*SIDES+j],vertices[4*SIDES+k],Vector3(0,.48,0),vertices[k],vertices[j],Vector3(0,-.48,0)]:
-			st.set_smooth_group(-1)
-			st.set_color(Color("#e5e5db"))
-			st.add_vertex(vertex)
-	st.generate_normals()
-	return st.commit()
-
 func scatter()->void:
 	var g:=group(Vector3.ZERO)
 	var grass:=Color("#586a49")
@@ -734,20 +727,10 @@ func scatter()->void:
 			var h:=rng.randf_range(1.8,4.8)
 			var approach:Vector2=p-sites.mine
 			if approach.y>1. and approach.y<13. and absf(approach.x-approach.y*.26)<6.5:continue
-			var tip:=pos+Vector3(.3,h,0)
-			beam(g,pos,tip,.14+h*.035,WOOD.darkened(.42))
-			for side:int in [-1,1]:
-				var branch:=pos.lerp(tip,.52)+Vector3(side*.78,.85,.24)
-				beam(g,pos.lerp(tip,.45),branch,.105,WOOD.darkened(.38))
-				beam(g,branch,branch+Vector3(side*.22,.68,-.22),.062,WOOD.darkened(.46))
-				if j%5!=0:
-					var leaves:Color=[Color("#48584e"),Color("#68694e"),Color("#76644e")][j%3]
-					var crown:=piece(g,meshes.leaves,branch+Vector3(side*.16,.46,0),Vector3(h*.62,h*.44,h*.57),leaves)
-					crown.rotation.y=j*.68
-					var spray:=piece(g,meshes.leaves,branch+Vector3(side*.40,.16,.31),Vector3(h*.36,h*.28,h*.40),leaves.darkened(.10))
-					spray.rotation.y=j+side
-			if j%5!=0:
-				piece(g,meshes.leaves,tip-Vector3.UP*.12,Vector3(h*.64,h*.51,h*.65),Color("#75815d"))
+			var tree:Mesh = ASH if absf(p.y-river(p.x))<12. or j%3==0 else ORCHARD[j%2]
+			var scale_factor := h*.255
+			var upright := piece(g,tree,pos,Vector3(.92,1.08,.92)*scale_factor,Color.WHITE)
+			upright.rotation.y = fmod(j*2.39996,TAU)
 			collider(self,pos+Vector3.UP*h*.48,Vector3(.29,h,.29))
 		elif roll<.48:
 			var extent:=Vector3(rng.randf_range(.68,2.6),rng.randf_range(.46,1.45),rng.randf_range(.75,2.4))
@@ -771,50 +754,31 @@ func scatter()->void:
 		var batch:=MultiMesh.new()
 		batch.transform_format=MultiMesh.TRANSFORM_3D
 		batch.use_colors=true
-		batch.use_custom_data=true
 		batch.mesh=geometry
 		batch.instance_count=groups[geometry].size()
 		for i in batch.instance_count:
 			batch.set_instance_transform(i,groups[geometry][i][0])
 			batch.set_instance_color(i,groups[geometry][i][1])
-			batch.set_instance_custom_data(i,Color(1. if geometry==meshes.leaves else 0.,0.,0.,1.))
 		var node:=MultiMeshInstance3D.new()
 		node.multimesh=batch
-		node.material_override=wilderness
+		node.material_override=tree_material if geometry==ASH or geometry in ORCHARD else wilderness
 		g.add_child(node)
 
-func lighting()->void:
-	var world:=WorldEnvironment.new()
-	var env:=Environment.new()
-	env.background_mode=Environment.BG_SKY
-	env.background_color=Color("#777b94")
-	var sky:=Sky.new()
-	var atmosphere:=ProceduralSkyMaterial.new()
-	atmosphere.sky_top_color=Color("#718ca5")
-	atmosphere.sky_horizon_color=Color("#dac4aa")
-	atmosphere.ground_horizon_color=atmosphere.sky_horizon_color
-	atmosphere.ground_bottom_color=Color("#6e7162")
-	atmosphere.sun_angle_max=7.0
-	sky.sky_material=atmosphere
-	env.sky=sky
-	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
-	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("#c3d0df")
-	env.ambient_light_energy=.56
-	world.environment=env
-	add_child(world)
-	var sun:=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-43,-46,0)
-	sun.light_color=Color("#ffdfb5")
-	sun.light_energy=1.04
-	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=36
-	sun.shadow_bias=.035
-	sun.shadow_normal_bias=.7
-	add_child(sun)
+func road_lantern(parent:Node3D,bracket:Vector3)->void:
+	var bulb:=bracket+Vector3(.45,-.36,0)
+	beam(parent,bracket,bracket+Vector3(.45,0,0),.075,IRON)
+	beam(parent,bracket+Vector3(.45,0,0),bulb+Vector3.UP*.13,.032,COPPER)
+	box(parent,bulb,Vector3(.27,.32,.27),EMBER).material_override=daylight.glass
+	for y:float in [-.18,.18]:
+		box(parent,bulb+Vector3.UP*y,Vector3(.35,.065,.35),IRON)
+	for x:float in [-.135,.135]:
+		for z:float in [-.135,.135]:
+			box(parent,bulb+Vector3(x,0,z),Vector3(.035,.31,.035),COPPER)
+	daylight.register_lamp(lamp(parent,bulb-Vector3.UP*.14,Color("#ffb466"),0.),2.4)
 
 func cutaway(p:Vector2,feet_height:=0.0,eye:=Vector3.INF)->void:
 	wilderness.set_shader_parameter("hero",Vector3(p.x,feet_height+.94,p.y))
+	tree_material.set_shader_parameter("hero",Vector3(p.x,feet_height+.94,p.y))
 	var bridge_delta:Vector2=p-sites.bridge
 	bridge_cover.visible=not (absf(bridge_delta.x+.60)<2.60 and absf(bridge_delta.y+.70)<4.30)
 	for id:String in buildings:
@@ -837,10 +801,10 @@ func village_details()->void:
 		beam(lantern,Vector3(0,2.44,0),Vector3(-.52,2.44,0),.09,IRON)
 		beam(lantern,Vector3(0,2.10,0),Vector3(-.47,2.43,0),.07,COPPER)
 		beam(lantern,Vector3(-.46,2.43,0),Vector3(-.46,2.23,0),.04,IRON)
-		post(lantern,Vector3(-.46,2.06,0),Vector3(.24,.14,.24),EMBER).material_override=enamel(Color("#ffb566"))
+		post(lantern,Vector3(-.46,2.06,0),Vector3(.24,.14,.24),EMBER).material_override=daylight.glass
 		for y:float in [1.91,2.22]:
 			post(lantern,Vector3(-.46,y,0),Vector3(.32,.035,.32),IRON)
-		lamp(lantern,Vector3(-.46,1.92,0),EMBER,.95)
+		daylight.register_lamp(lamp(lantern,Vector3(-.46,1.92,0),Color("#ffb466"),0.),2.8)
 	for id:String in ["forge","clinic","inn","mill","lodge"]:
 		var c:Vector2=sites[id]
 		var g:=group(point(c+Vector2(-4.2,.8)))

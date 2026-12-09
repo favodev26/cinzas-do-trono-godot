@@ -8,7 +8,7 @@ var accent:=Color.WHITE
 var points:Array[PackedVector3Array]=[]
 var times:Array[float]=[]
 var ribbon:=ImmediateMesh.new()
-const LIFE:=.12
+var lifetime:=.095
 
 func _ready()->void:
 	top_level=true
@@ -21,35 +21,37 @@ func _ready()->void:
 	ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	ink.cull_mode=BaseMaterial3D.CULL_DISABLED
 	material_override=ink
-	process_priority=10
-	set_process(false)
+	process_physics_priority=10
+	set_physics_process(false)
 
 func swing(contact:float,heavy:bool)->void:
 	elapsed=0.
 	begin=maxf(0.,contact-.13)
 	finish=contact+(.18 if heavy else .12)
+	lifetime=.13 if heavy else .095
 	accent=Color("#ffca74") if heavy else Color("#89efeb")
 	points.clear()
 	times.clear()
 	ribbon.clear_surfaces()
-	set_process(true)
+	set_physics_process(true)
 
-func _process(delta:float)->void:
+func _physics_process(delta:float)->void:
 	elapsed+=delta
-	while not times.is_empty() and elapsed-times[0]>LIFE:
+	while not times.is_empty() and elapsed-times[0]>lifetime:
 		times.pop_front()
 		points.pop_front()
 	if elapsed>=begin and elapsed<=finish:
-		points.append(PackedVector3Array([blade.to_global(Vector3.UP*.17),blade.to_global(Vector3.UP*.525)]))
+		points.append(PackedVector3Array([blade.to_global(Vector3.UP*.28),blade.to_global(Vector3.UP*.525)]))
 		times.append(elapsed)
 	ribbon.clear_surfaces()
 	if points.size()>=2:
 		ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in points.size():
-			var fade:=maxf(0.,1.-(elapsed-times[i])/LIFE)
-			ribbon.surface_set_color(Color(accent,fade*.07))
-			ribbon.surface_add_vertex(points[i][0])
-			ribbon.surface_set_color(Color(accent,fade*.80))
+			var fade:=smoothstep(0.,1.,1.-(elapsed-times[i])/lifetime)
+			var strength:=smoothstep(begin,begin+.04,times[i])*(1.-smoothstep(finish-.05,finish,times[i]))
+			ribbon.surface_set_color(Color(accent,0.))
+			ribbon.surface_add_vertex(points[i][1].lerp(points[i][0],fade*strength))
+			ribbon.surface_set_color(Color(accent,fade*strength*.56))
 			ribbon.surface_add_vertex(points[i][1])
 		ribbon.surface_end()
-	if elapsed>finish+LIFE:set_process(false)
+	if elapsed>finish+lifetime:set_physics_process(false)

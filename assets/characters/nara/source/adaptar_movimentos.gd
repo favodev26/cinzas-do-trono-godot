@@ -13,7 +13,7 @@ func run():
 	var doc:=GLTFDocument.new()
 	var data:=GLTFState.new()
 	var args:=OS.get_cmdline_user_args()
-	if args.size()!=1:push_error("Informe o arquivo UAL1_Standard.glb depois de --.");quit(1);return
+	if args.is_empty() or args.size()>2:push_error("Informe UAL1_Standard.glb e, opcionalmente, --marcha.");quit(1);return
 	if doc.append_from_file(args[0],data)!=OK:quit(1);return
 	var source:=doc.generate_scene(data)
 	var target=load("res://assets/characters/nara/nara.glb").instantiate()
@@ -26,6 +26,28 @@ func run():
 	var sx:=bone_transform(src,"thigh_r",true).origin-bone_transform(src,"thigh_l",true).origin
 	var dx:=bone_transform(dst,"Thigh.R",true).origin-bone_transform(dst,"Thigh.L",true).origin
 	align=Quaternion(Vector3.UP,atan2(dx.x,dx.z)-atan2(sx.x,sx.z))
+	var walk_name: StringName = &"Walk_Loop" if motion.has_animation(&"Walk_Loop") else &"Walk"
+	if not motion.has_animation(walk_name):
+		push_error("A caminhada não foi encontrada na biblioteca de origem.")
+		quit(2)
+		return
+	var walk := bake(walk_name,"Idle")
+	# Retain the donor's footfall cadence and stretch the quieter Idle accessory tracks to match.
+	var duration := motion.get_animation(walk_name).length
+	var stretch := duration/walk.length
+	for track in walk.get_track_count():
+		var count := walk.track_get_key_count(track)
+		for step in count:
+			var key := count-1-step if stretch>1. else step
+			walk.track_set_key_time(track,key,walk.track_get_key_time(track,key)*stretch)
+	walk.length = duration
+	walk.resource_name = "Caminhar"
+	var gait_library := AnimationLibrary.new()
+	gait_library.add_animation(&"Caminhar",walk)
+	var saved := ResourceSaver.save(gait_library,"res://assets/characters/nara/marcha.res")
+	if saved!=OK or args.has("--marcha"):
+		quit(saved)
+		return
 	var library:=AnimationLibrary.new()
 	for pair in [["Jog_Fwd","Run"],["Roll","Dodge"],["Sword_Idle","Guard"],["Sword_Attack","Attack"]]:
 		var clip: StringName

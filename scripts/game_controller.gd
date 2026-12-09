@@ -119,6 +119,7 @@ func _configure_inputs() -> void:
     _bind_key("move_forward", KEY_UP)
     _bind_key("move_back", KEY_S)
     _bind_key("move_back", KEY_DOWN)
+    _bind_key("walk", KEY_SHIFT)
     _bind_key("dodge", KEY_SPACE)
     _bind_key("attack", KEY_J)
     _bind_key("heavy_attack", KEY_K)
