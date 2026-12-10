@@ -26,6 +26,8 @@ const HEAVY_CONTACT := 15.0 / 30.0
 const BOLT_RELEASE := 9.0 / 30.0
 const PULSE_RELEASE := 11.0 / 30.0
 const WALK_SPEED := 1.30
+const JUMP_SPEED := 6.8
+const GRAVITY := 24.
 # The planted foot travels about 0.55 m during half the imported walk cycle.
 const WALK_STRIDE_SPEED := 0.85
 
@@ -67,6 +69,9 @@ var _dodge_direction := Vector3.ZERO
 var _lunge_direction := Vector3.ZERO
 var _facing := Vector3.FORWARD
 var _dead := false
+var _jumping := false
+var _jump_elapsed := 0.
+var _contact: Node3D
 var _animation: AnimationPlayer
 var _slash_mesh: ImmediateMesh
 var _slash_material: StandardMaterial3D
@@ -75,6 +80,7 @@ var _trail:BLADE_TRAIL
 var _cloth: FOLLOW_THROUGH
 
 func _ready() -> void:
+	_contact = get_node_or_null("SombraDeContato") as Node3D
 	health = max_health
 	add_to_group("player")
 	health_changed.emit(health, max_health)
@@ -94,6 +100,7 @@ func _ready() -> void:
 		if _animation.has_animation(&"Run"):
 			_animation.add_animation_library(&"fundicao",preload("res://assets/characters/nara/movimentos.res"))
 			_animation.add_animation_library(&"passos",preload("res://assets/characters/nara/marcha.res"))
+			_animation.add_animation_library(&"salto",preload("res://assets/characters/nara/salto.res"))
 			var skeletons := find_children("*","Skeleton3D",true,false)
 			if not skeletons.is_empty():
 				_cloth = FOLLOW_THROUGH.new()
@@ -145,7 +152,15 @@ func _physics_process(delta: float) -> void:
 		rotation.y = rotate_toward(rotation.y,atan2(-direction.x,-direction.z),delta*12.5)
 		_facing = -global_transform.basis.z.normalized()
 
-	if Input.is_action_just_pressed("dodge"):
+	var takeoff := Input.is_action_just_pressed("jump") and is_on_floor() and _attack_lock_timer<=0. and _dodge_timer<=0.
+	if takeoff:
+		_jumping=true
+		_jump_elapsed=0.
+		_motion_clip_time=0.
+		velocity.y=JUMP_SPEED
+		_play_animation(&"salto/Impulso")
+		if _contact:_contact.hide()
+	elif Input.is_action_just_pressed("dodge") and is_on_floor():
 		_start_dodge(direction)
 
 	var heavy_mouse := InputMap.has_action("heavy_attack_mouse") and Input.is_action_just_pressed("heavy_attack_mouse")
@@ -154,13 +169,13 @@ func _physics_process(delta: float) -> void:
 	var light_key := Input.is_action_just_pressed("attack")
 
 
-	if InputMap.has_action("resonance") and Input.is_action_just_pressed("resonance"):
+	if not _jumping and InputMap.has_action("resonance") and Input.is_action_just_pressed("resonance"):
 		_cast_resonance()
-	elif InputMap.has_action("crossbow") and Input.is_action_just_pressed("crossbow"):
+	elif not _jumping and InputMap.has_action("crossbow") and Input.is_action_just_pressed("crossbow"):
 		_fire_bolt()
-	elif heavy_mouse or heavy_key:
+	elif not _jumping and (heavy_mouse or heavy_key):
 		_attack(true)
-	elif light_mouse or light_key:
+	elif not _jumping and (light_mouse or light_key):
 		_attack(false)
 
 	if _dodge_timer > 0.0:
@@ -182,14 +197,24 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 
 	if not is_on_floor():
-		velocity.y -= 24.0 * delta
-	else:
+		velocity.y -= GRAVITY * delta
+	elif not takeoff:
 		velocity.y = 0.0
 	move_and_slide()
 	var actual := get_real_velocity()
 	var speed := Vector2(actual.x,actual.z).length()
 	if _cloth:
 		_cloth.follow(delta,rotation.y,speed)
+	if _jumping:
+		_jump_elapsed+=delta
+		if is_on_floor():
+			_jumping=false
+			if _contact:_contact.show()
+			_play_animation(&"salto/Pouso")
+			_motion_clip_time=.13
+		elif _jump_elapsed>=.15:
+			_play_animation(&"salto/Voo")
+		return
 	if _animation and _motion_clip_time > 0.0 and _attack_lock_timer <= 0.0 and desired_speed > 0.0:
 		if _animation.current_animation in [&"fundicao/Attack",&"HeavyAttack"] and speed > .18:
 			_motion_clip_time = 0.0

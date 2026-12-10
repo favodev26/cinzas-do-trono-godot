@@ -85,7 +85,7 @@ func _ready() -> void:
 	_terminal_prompt.offset_right = 330
 	_terminal_prompt.offset_top = -132
 	_terminal_prompt.offset_bottom = -98
-	var controls := _label(_info, "WASD  Mover    ·    Espaço  Esquivar    ·    J  Atacar    ·    E  Interagir", 14, Color.WHITE)
+	var controls := _label(_info, "WASD  Mover   ·   Espaço  Pular   ·   Ctrl  Rolar   ·   J  Atacar   ·   E  Interagir", 14, Color.WHITE)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	controls.offset_left=-270
 	controls.offset_right=270

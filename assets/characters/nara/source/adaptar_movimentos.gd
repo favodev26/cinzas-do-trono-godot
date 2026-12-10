@@ -13,7 +13,10 @@ func run():
 	var doc:=GLTFDocument.new()
 	var data:=GLTFState.new()
 	var args:=OS.get_cmdline_user_args()
-	if args.is_empty() or args.size()>2:push_error("Informe UAL1_Standard.glb e, opcionalmente, --marcha.");quit(1);return
+	if args.is_empty() or args.size()>2 or (args.size()==2 and args[1] not in ["--marcha","--salto"]):
+		push_error("Informe UAL1_Standard.glb e, opcionalmente, --marcha ou --salto.")
+		quit(1)
+		return
 	if doc.append_from_file(args[0],data)!=OK:quit(1);return
 	var source:=doc.generate_scene(data)
 	var target=load("res://assets/characters/nara/nara.glb").instantiate()
@@ -26,6 +29,21 @@ func run():
 	var sx:=bone_transform(src,"thigh_r",true).origin-bone_transform(src,"thigh_l",true).origin
 	var dx:=bone_transform(dst,"Thigh.R",true).origin-bone_transform(dst,"Thigh.L",true).origin
 	align=Quaternion(Vector3.UP,atan2(dx.x,dx.z)-atan2(sx.x,sx.z))
+	if not args.has("--marcha"):
+		var jumps:=AnimationLibrary.new()
+		for phase in [["Jump_Start","Impulso",.16],["Jump_Loop","Voo",.4],["Jump_Land","Pouso",.17]]:
+			if not motion.has_animation(phase[0]):
+				push_error("Fase de pulo ausente: "+str(phase[0]))
+				quit(2)
+				return
+			var jump:=bake(phase[0],"Idle")
+			retime(jump,phase[2])
+			jump.loop_mode=Animation.LOOP_LINEAR if phase[1]=="Voo" else Animation.LOOP_NONE
+			jumps.add_animation(phase[1],jump)
+		var jump_error:=ResourceSaver.save(jumps,"res://assets/characters/nara/salto.res")
+		if jump_error!=OK or args.has("--salto"):
+			quit(jump_error)
+			return
 	var walk_name: StringName = &"Walk_Loop" if motion.has_animation(&"Walk_Loop") else &"Walk"
 	if not motion.has_animation(walk_name):
 		push_error("A caminhada não foi encontrada na biblioteca de origem.")
@@ -34,13 +52,7 @@ func run():
 	var walk := bake(walk_name,"Idle")
 	# Retain the donor's footfall cadence and stretch the quieter Idle accessory tracks to match.
 	var duration := motion.get_animation(walk_name).length
-	var stretch := duration/walk.length
-	for track in walk.get_track_count():
-		var count := walk.track_get_key_count(track)
-		for step in count:
-			var key := count-1-step if stretch>1. else step
-			walk.track_set_key_time(track,key,walk.track_get_key_time(track,key)*stretch)
-	walk.length = duration
+	retime(walk,duration)
 	walk.resource_name = "Caminhar"
 	var gait_library := AnimationLibrary.new()
 	gait_library.add_animation(&"Caminhar",walk)
@@ -58,6 +70,15 @@ func run():
 		library.add_animation(pair[1],bake(clip,template))
 	print("Motions ",library.get_animation_list())
 	quit(ResourceSaver.save(library,"res://assets/characters/nara/movimentos.res"))
+func retime(clip:Animation,duration:float)->void:
+	var stretch:=duration/clip.length
+	for track in clip.get_track_count():
+		var count:=clip.track_get_key_count(track)
+		for step in count:
+			var key:=count-1-step if stretch>1. else step
+			clip.track_set_key_time(track,key,clip.track_get_key_time(track,key)*stretch)
+	clip.length=duration
+
 func bake(clip:StringName,template:String)->Animation:
 	var result:=hero.get_animation(template).duplicate(true) as Animation
 	var tracks:={}
@@ -119,6 +140,7 @@ func bake(clip:StringName,template:String)->Animation:
 			var parent:=dst.global_transform*dst.get_bone_global_pose(dst.get_bone_parent(i))
 			if name=="Hips":
 				var delta:=align*(src_pose.origin-src_rest.origin)
+				if clip.begins_with("Jump_"):delta.y=clampf(delta.y,-.21,.045)
 				var local:=parent.affine_inverse()*(rest.origin+Vector3.UP*delta.y*.94)
 				dst.set_bone_pose_position(i,local)
 				result.position_track_insert_key(hips_pos,result.length*t,local)

@@ -2,6 +2,7 @@ Cinzas do Trono — recursos integrados ao Vale
 
 Quaternius · CC0
 Universal Animation Library 1 e 2 — corrida, guarda, ataque leve e esquiva de Nara e poses dos moradores. A caminhada de Nara e a marcha dos viajantes usam Walk_Loop da biblioteca 1, adaptada para cada esqueleto.
+As fases de impulso, voo e pouso de Nara usam Jump_Start, Jump_Loop e Jump_Land da biblioteca 1.
 Medieval Village MegaKit e Fantasy Props MegaKit — carroças, marcenaria e objetos de ofício
 Modular Character Outfits – Fantasy — roupas dos moradores
 Downtown City MegaKit e Sci-Fi Essentials Kit — prédio e equipamentos do pátio

@@ -25,7 +25,7 @@ Use **M** para consultar o mapa e **E** para conversar ou interagir. A clínica,
 
 - Mouse para girar a câmera e roda para ajustar a distância. A besta mira no ponto central da tela.
 - WASD ou setas para mover Nara em relação à câmera. Segure Shift para caminhar.
-- Espaço: esquivar
+- Espaço para pular e Ctrl para rolar.
 - J ou botão esquerdo: ataque
 - K ou botão direito: golpe pesado
 - Q: besta

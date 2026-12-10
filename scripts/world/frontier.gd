@@ -33,7 +33,9 @@ var obstacle_tiles:Dictionary
 var obstacle_neighborhood:=Vector2i(999,999)
 var active_obstacles:Dictionary
 var trunk_shape:=CylinderShape3D.new()
-var boulder_shape:=SphereShape3D.new()
+const STONES=preload("res://scripts/world/valley_stones.gd")
+const ROCK_SIZE:=Vector3(2.9,2.1,2.1)
+var rock_shapes:Array[ConcavePolygonShape3D]=[]
 var settlement_levels:Dictionary
 
 func plan(land, seed_value:int)->void:
@@ -88,12 +90,44 @@ func build(seed_value:int)->void:
 	for id:String in PLACES: build_landmark(id,outer_sites[id])
 	for id:String in ["orchard","reed","signal","pines"]:
 		add_flock(world.point(outer_sites[id]))
+	add_wildlife(seed_value)
 	for side:int in [-1,1]:
 		world.collider(self,Vector3(side*(EXTENT-.5),16,0),Vector3(1,96,EXTENT*2))
 		world.collider(self,Vector3(0,16,side*(EXTENT-.5)),Vector3(EXTENT*2,96,1))
 
 func region(p:Vector2)->int:
 	return (2 if p.y>=world.river(p.x) else 0)+(1 if p.x>=0 else 0)
+
+func add_wildlife(seed_value:int)->void:
+	var fauna:=preload("res://scripts/world/valley_wildlife.gd")
+	var flora:=preload("res://scripts/world/frontier_plants.gd")
+	var sites:Array=[[world.sites.forge+Vector2(1.5,8.7),fauna.HARE,0],
+			[world.sites.mill+Vector2(6.,4.),fauna.BUTTERFLY,1]]
+	for i in 8:
+		var path:=routes[i]
+		var direction:=path[0].direction_to(path[1])
+		var shoulder:=path[0].lerp(path[1],.63)+direction.orthogonal()*3.9
+		sites.append([shoulder,fauna.FOX if i in [2,3,6,7] else fauna.HARE,i%2])
+	for i in sites.size():
+		var center:Vector2=sites[i][0]
+		var animal:=fauna.new()
+		add_child(animal)
+		animal.setup(world,sites[i][1],sites[i][2],center,seed_value+1031*i)
+		var flowers:String=flora.FLOWERS[[0,2,1,3][region(center)]]
+		for j in 4:
+			var plant:=MeshInstance3D.new()
+			var spot:=center+Vector2.RIGHT.rotated(j*2.40+i)*(.5+.30*j)
+			plant.mesh=plant_meshes[flowers]
+			plant.material_override=plant_materials[flowers]
+			plant.rotation.y=i+j*2.39
+			plant.position=world.point(spot)
+			plant.visibility_range_end=45.
+			plant.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(plant)
+		if i%2==0:
+			var insect:=fauna.new()
+			add_child(insect)
+			insect.setup(world,fauna.BUTTERFLY,(i/2)%2,center+Vector2(.5,.2),seed_value+7079+i)
 
 func add_route(a:Vector2,b:Vector2,bend:=true)->void:
 	var path:=PackedVector2Array([a])
@@ -205,17 +239,19 @@ func prepare_plants(seed_value:int)->void:
 	var herbs:=preload("res://scripts/world/meadow.gd")
 	var shapes:=preload("res://scripts/world/frontier_plants.gd")
 	plant_meshes={"pine_a":world.PINES[0],"pine_b":world.PINES[1],"apple_a":world.ORCHARD[0],"apple_b":world.ORCHARD[1],
-			"stone_a":world.meshes.outcrops[0],"stone_b":world.meshes.outcrops[1],"grass":herbs.patch(plant_rng,false),"reed":herbs.patch(plant_rng,true),"bloom":shapes.bloom(plant_rng)}
+			"grass":herbs.patch(plant_rng,false),"reed":herbs.patch(plant_rng,true)}
+	for id in STONES.NAMES.size():
+		plant_meshes["stone_"+STONES.NAMES[id]]=world.meshes.outcrops[id]
+		rock_shapes.append(STONES.collision(world.meshes.outcrops[id],ROCK_SIZE))
 	var blades:=ShaderMaterial.new()
 	blades.shader=preload("res://assets/meadow.gdshader")
-	var petals:=StandardMaterial3D.new()
-	petals.vertex_color_use_as_albedo=true
-	petals.vertex_color_is_srgb=true
-	petals.cull_mode=BaseMaterial3D.CULL_DISABLED
-	plant_materials={"grass":blades,"reed":blades,"bloom":petals}
+	plant_materials={"grass":blades,"reed":blades}
+	for id in shapes.FLOWERS.size():
+		var key:String=shapes.FLOWERS[id]
+		plant_meshes[key]=shapes.bloom(plant_rng,id)
+		plant_materials[key]=blades
 	trunk_shape.height=3.
 	trunk_shape.radius=.26
-	boulder_shape.radius=.84
 
 func plant_tile(x:int,z:int)->void:
 	var batches:Dictionary={}
@@ -235,22 +271,29 @@ func plant_tile(x:int,z:int)->void:
 		if area==0 and rng.randf()<.53:
 			var pine_kind := "pine_a" if rng.randf()<.53 else "pine_b"
 			put(batches,pine_kind,foot,Vector3.ONE*t)
-			obstacles.append([foot+Vector3.UP*1.45,trunk_shape])
+			obstacles.append([Transform3D(Basis.IDENTITY,foot+Vector3.UP*1.45),trunk_shape])
 		elif area==2 and rng.randf()<.25:
 			var apple_kind := "apple_a" if rng.randf()<.52 else "apple_b"
 			var width := rng.randf_range(.85,1.12)
 			put(batches,apple_kind,foot,Vector3(width,1.,width)*t)
-			obstacles.append([foot+Vector3.UP*1.45,trunk_shape])
+			obstacles.append([Transform3D(Basis.IDENTITY,foot+Vector3.UP*1.45),trunk_shape])
 		elif i%4==0 or (area==3 and i%3==0):
 			var scale_factor:=t*rng.randf_range(.4,1.45)
-			put(batches,"stone_a" if (i+floori(p.x))%2==0 else "stone_b",foot,Vector3(2.9,2.1,2.1)*scale_factor)
-			if scale_factor>.95:obstacles.append([foot,boulder_shape])
+			var id:=4 if absf(p.y-world.river(p.x))<9. else STONES.kind(area,i+floori(p.x))
+			var stone_key:String="stone_"+STONES.NAMES[id]
+			var pose:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3.ONE*scale_factor),foot)
+			if not batches.has(stone_key):batches[stone_key]=[]
+			batches[stone_key].append(pose.scaled_local(ROCK_SIZE))
+			obstacles.append([pose,rock_shapes[id]])
 		else:
 			var kind:="reed" if area==1 else "grass"
 			for j in 7:
 				var stem:=p+Vector2(rng.randf_range(-1.8,1.8),rng.randf_range(-1.8,1.8))
 				var plant:=Vector3(stem.x,world.elevation(stem.x,stem.y)-.035,stem.y)
-				put(batches,"bloom" if j==0 and area==2 else kind,plant,Vector3.ONE*t*rng.randf_range(.92,1.65))
+				var flower:String=["lavanda","iris","margarida","papoula"][area]
+				if area==2 and i%3==0:flower="papoula"
+				var flowering:=j==0 and (area==2 or i%3==0)
+				put(batches,flower if flowering else kind,plant,Vector3.ONE*t*rng.randf_range(.92,1.65))
 	if not obstacles.is_empty():obstacle_tiles[Vector2i(x,z)/TILE]=obstacles
 	for key:String in batches:
 		var mm:=MultiMesh.new()
@@ -258,12 +301,9 @@ func plant_tile(x:int,z:int)->void:
 		mm.mesh=plant_meshes[key]
 		var small:=plant_materials.has(key)
 		var stone:=key.begins_with("stone_")
-		mm.use_colors=stone
 		mm.instance_count=batches[key].size()
 		for i in mm.instance_count:
 			mm.set_instance_transform(i,batches[key][i])
-			if stone:
-				mm.set_instance_color(i,Color("#786e61"))
 		var group:=MultiMeshInstance3D.new()
 		group.multimesh=mm
 		group.material_override=plant_materials.get(key,world.wilderness if stone else world.tree_material)
@@ -288,7 +328,7 @@ func update_obstacles(p:Vector2)->void:
 			var body:=StaticBody3D.new()
 			for obstacle:Array in obstacle_tiles[key]:
 				var collision:=CollisionShape3D.new()
-				collision.position=obstacle[0]
+				collision.transform=obstacle[0]
 				collision.shape=obstacle[1]
 				body.add_child(collision)
 			active_obstacles[key]=body

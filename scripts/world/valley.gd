@@ -646,7 +646,7 @@ func update_display()->void:
 	elif nearby_cart:journal.text+="\n"+escort.status()
 	if active_jobs>1:journal.text+="\n%d missões em curso"%active_jobs
 	if not nearby_cart:journal.text+="\nMouse  Câmera   ·   Roda  Distância\nM  Atlas do vale   ·   Esc  Pausa"
-	if not CampaignState.valley.get("arrived",false):journal.text+="\nWASD mover   ·   Shift caminhar\nE conversar   ·   J atacar"
+	if not CampaignState.valley.get("arrived",false):journal.text+="\nWASD mover   ·   Shift caminhar\nEspaço pular   ·   Ctrl rolar\nE conversar   ·   J atacar"
 	# Keep foes on the sloping banks as they leave their camps.
 	for id:String in actors:
 		if is_instance_valid(actors[id]):

@@ -120,7 +120,8 @@ func _configure_inputs() -> void:
     _bind_key("move_back", KEY_S)
     _bind_key("move_back", KEY_DOWN)
     _bind_key("walk", KEY_SHIFT)
-    _bind_key("dodge", KEY_SPACE)
+    _bind_key("dodge", KEY_CTRL)
+    _bind_key("jump", KEY_SPACE)
     _bind_key("attack", KEY_J)
     _bind_key("heavy_attack", KEY_K)
     _bind_key("crossbow", KEY_Q)
@@ -259,6 +260,7 @@ func _play_sound(stream: AudioStream, volume: float, pitch: float = 1.0) -> void
 
 func _attach_contact_shadow(actor: Node3D, shadow_size := Vector2(1.20, 0.95)) -> void:
     var contact := MeshInstance3D.new()
+    contact.name = "SombraDeContato"
     var ellipse := PlaneMesh.new()
     ellipse.size = shadow_size
     contact.mesh = ellipse
@@ -479,7 +481,7 @@ func _physics_process(_delta: float) -> void:
         var hint := ""
         if nearby:
             if not _used_dodge and _practice_enemy.call("is_winding_up"):
-                hint = "Espaço · Esquivar"
+                hint = "Ctrl · Rolar"
             elif not _used_light:
                 hint = "J · Atacar"
         _practice_hint.text = hint

@@ -3,6 +3,7 @@ extends Control
 const FONT:=preload("res://assets/hud/pixelify.ttf")
 const PORTRAIT:=preload("res://assets/hud/nara_pixel.png")
 const ICONS:=preload("res://assets/hud/skill_slots.png")
+const JUMP_ICON:=preload("res://assets/jump_button.svg")
 const INK:=Color("#141521")
 const STEEL:=Color("#555668")
 const TEXT:=Color("#ffebcb")
@@ -79,21 +80,25 @@ func _draw()->void:
 	var charge:=1.-clampf(actor._resonance_cooldown_timer/actor.resonance_cooldown,0,1)
 	gauge(p+Vector2(-2,34),137,charge,charge,AQUA)
 	caption(p+Vector2(141,45),"R",13,AQUA)
-	var colors: Array[Color]=[Color("#cdb78e"),Color("#ffb76a"),AQUA,Color("#d8a1ef")]
-	var remaining: Array=[actor._dodge_cooldown_timer,actor._heavy_cooldown_timer,actor._bolt_cooldown_timer,actor._resonance_cooldown_timer]
-	var limits: Array=[actor.dodge_cooldown,actor.heavy_attack_cooldown,actor.bolt_cooldown,actor.resonance_cooldown]
-	var origin:=Vector2(roundf(size.x*.5)-108,size.y-70)
-	bevel(origin,216,62,Color("#393846"))
-	for i in 4:
+	var colors: Array[Color]=[Color("#cdb78e"),Color("#ffb76a"),AQUA,Color("#d8a1ef"),Color("#dfbd83")]
+	var remaining: Array=[actor._dodge_cooldown_timer,actor._heavy_cooldown_timer,actor._bolt_cooldown_timer,actor._resonance_cooldown_timer,0.]
+	var limits: Array=[actor.dodge_cooldown,actor.heavy_attack_cooldown,actor.bolt_cooldown,actor.resonance_cooldown,1.]
+	var origin:=Vector2(roundf(size.x*.5)-134,size.y-70)
+	bevel(origin,268,62,Color("#393846"))
+	for i in 5:
 		var cell:=origin+Vector2(5+52*i,4)
 		bevel(cell,50,42,Color("#242535"))
-		draw_texture_rect_region(ICONS,Rect2(cell+Vector2(9,3),Vector2(32,32)),Rect2(16*i,0,16,16))
+		var icon_rect:=Rect2(cell+Vector2(9,3),Vector2(32,32))
+		if i==4:
+			draw_texture_rect(JUMP_ICON,icon_rect,false,Color.WHITE if actor.is_on_floor() else Color("#8d8490"))
+		else:
+			draw_texture_rect_region(ICONS,icon_rect,Rect2(16*i,0,16,16))
 		var fraction:=clampf(remaining[i]/limits[i],0.,1.)
 		if fraction>.001:
 			var height:=ceilf(17*fraction)*2.
 			draw_rect(Rect2(cell+Vector2(4,36-height),Vector2(42,height)),Color("#121324cf"))
 			caption(cell+Vector2(11,25),"%.1f"%remaining[i],16,TEXT)
 		draw_rect(Rect2(cell+Vector2(4,36),Vector2(42*(1.-fraction),2)),colors[i])
-		var key:String=["ESPAÇO","K","Q","R"][i]
+		var key:String=["CTRL","K","Q","R","ESPAÇO"][i]
 		var width:=FONT.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
 		caption(cell+Vector2(roundf((50-width)*.5),52),key,14,colors[i])

@@ -16,7 +16,7 @@ A campanha jogável começa na Fundição e segue pelo elevador até a Catedral 
 Abra `build/windows/Cinzas do Trono - Revisao 5.exe`.
 
 - **WASD / Setas:** mover em relação à tela
-- **Espaço:** esquivar (com invulnerabilidade curta)
+- **Espaço** para pular e **Ctrl** para rolar com uma breve invulnerabilidade.
 - **Clique esquerdo / J:** ataque leve (espada curta)
 - **Clique direito / K:** ataque pesado (maior dano e alcance; interrompe inimigos)
 - **Q:** disparar virote da besta tecnológica
