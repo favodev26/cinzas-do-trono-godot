@@ -36,6 +36,9 @@ static func step(id:String)->Array:
 	match id:
 		"clinica":
 			if CampaignState.valley.get("cell",false):return ["clinic","Entregue a célula a Lia"]
+			if CampaignState.valley.get("cell_route","")=="convoy":
+				if CampaignState.valley.get("davi_requests_ford",false) and not CampaignState.valley.get("seen_ford",false):return ["ford","Reconheça a travessia do vau"]
+				return ["convoy","Fale com Davi no comboio"]
 			return ["mine","Busque a célula na mina"]
 		"armadura":
 			if CampaignState.valley.get("record",false):return ["cathedral","Volte a falar com Alda"]
@@ -129,11 +132,22 @@ func make_chart()->ImageTexture:
 			chart.set_pixel(x,y,c.lightened(maxf(0.,slope*.6)).darkened(clampf(.16-n*.18+ink,0.,.42)))
 	return ImageTexture.create_from_image(chart)
 
+static func opening_step()->Array:
+	if not CampaignState.valley.get("bridge_memory",false) or not CampaignState.map_choice.is_empty():return []
+	if not CampaignState.side.has("clinica"):
+		if CampaignState.valley.get("cell",false):return ["clinic","Leve a célula a Lia"]
+		return ["clinic","Encontre Ivo e Lia na clínica"]
+	if CampaignState.side.get("clinica") in ["A","B"] and not CampaignState.valley.get("bridge_witness",false):
+		return ["cathedral","Fale com Alda na estrada da Catedral"]
+	return []
+
 static func destination(sites:Dictionary)->String:
 	var pin:String=CampaignState.valley.get("destination","")
 	if sites.has(pin):return pin
 	var quest:=tracked()
 	if not quest.is_empty():return step(quest)[0]
+	var opening:=opening_step()
+	if not opening.is_empty():return opening[0]
 	return "cathedral" if CampaignState.map_choice.is_empty() else "palace"
 
 func _gui_input(event:InputEvent)->void:

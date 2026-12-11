@@ -1,0 +1,90 @@
+extends Node3D
+var wheel := Node3D.new()
+var grip := Node3D.new()
+var gauge := Node3D.new()
+var steam := AudioStreamPlayer3D.new()
+var smith_anim: AnimationPlayer
+var hand: SkeletonModifier3D
+var power := false
+var cranking := false
+
+func install(host) -> void:
+	var land = host.land
+	position = land.point(land.sites.clinic+Vector2(-1.12,1.04))
+	land.box(self,Vector3(0,.09,0),Vector3(.82,.18,.64),land.IRON)
+	land.post(self,Vector3(0,.54,0),Vector3(.50,.395,.51),Color("#476968"))
+	for y:float in [.22,.63,.91]:
+		land.post(self,Vector3(0,y,0),Vector3(.56,.035,.57),land.COPPER)
+	land.beam(self,Vector3(0,.91,0),Vector3(0,1.10,0),.11,land.COPPER)
+	land.beam(self,Vector3(0,1.10,0),Vector3(-1.37,1.10,0),.12,land.COPPER)
+	add_child(gauge)
+	gauge.position=Vector3(.11,1.18,.09)
+	var face=land.post(self,gauge.position,Vector3(.26,.022,.26),Color("#d8caae"))
+	face.rotation.x=PI/2.
+	for i in 7:
+		var angle:float=lerpf(.2,PI-.2,i/6.)
+		var tick:=Vector3(cos(angle),sin(angle),0)
+		land.beam(self,gauge.position+tick*.078+Vector3.BACK*.03,gauge.position+tick*.113+Vector3.BACK*.03,.012,Color("#587952") if i<3 else land.IRON)
+	land.beam(gauge,Vector3.BACK*.042,Vector3(.086,0,.042),.016,land.IRON)
+	gauge.rotation.z=2.77
+	add_child(wheel)
+	wheel.position = Vector3(0,.86,.32)
+	var ring := TorusMesh.new()
+	ring.inner_radius = .195
+	ring.outer_radius = .24
+	ring.rings = 20
+	ring.ring_segments = 6
+	var rim = land.piece(wheel,ring,Vector3.ZERO,Vector3.ONE,land.COPPER,true)
+	rim.rotation.x = PI/2
+	for j in 3:
+		var angle := TAU*j/3.
+		land.beam(wheel,Vector3.ZERO,Vector3(cos(angle),sin(angle),0)*.22,.033,land.COPPER)
+	wheel.add_child(grip)
+	grip.position = Vector3(.20,0,.12)
+	land.beam(wheel,Vector3(.2,0,0),Vector3(.2,0,.17),.05,land.WOOD)
+	add_child(steam)
+	steam.stream = preload("res://assets/story/bomba.wav")
+	steam.unit_size = 3.
+	steam.max_distance = 16.
+	steam.volume_db = -10
+	steam.finished.connect(func():
+		if power: steam.play())
+	var sk := host.folk.ivo.node.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	smith_anim = host.walk_animator(host.folk.ivo.node)
+	hand = preload("res://scripts/story/reach.gd").new()
+	sk.add_child(hand)
+	hand.target = grip
+	hand.active = false
+
+func refresh(host) -> void:
+	if not CampaignState.valley.get("bridge_memory",false): return
+	var working_before := cranking
+	var outcome:String = CampaignState.side.get("clinica","")
+	power = outcome=="A"
+	cranking = outcome not in ["A","B"]
+	var ivo:Node3D = host.folk.ivo.node
+	var offset := Vector2(-.94,1.92) if cranking else Vector2(.94,3.64)
+	var end:Vector3=host.land.point(host.land.sites.clinic+offset)
+	if working_before and not cranking:
+		hand.active=false
+		var heading:=end-ivo.position
+		ivo.rotation.y=atan2(heading.x,heading.z)
+		smith_anim.play("estrada/Marcha",.16)
+		var release:=ivo.create_tween()
+		release.tween_property(ivo,"position",end,1.8)
+		release.tween_callback(func():smith_anim.play("Idle_FoldArms",.22))
+		release.tween_property(ivo,"rotation:y",-.8,.35)
+	else:
+		ivo.position=end
+		ivo.rotation.y = PI if cranking else -.8
+		var clip := "Idle" if cranking else "Idle_FoldArms"
+		if smith_anim.current_animation!=clip: smith_anim.play(clip,.25)
+	hand.active = cranking
+	if power and not steam.playing: steam.play()
+	elif not power: steam.stop()
+
+func _process(delta:float) -> void:
+	if cranking: wheel.rotation.z += delta*2.4
+	elif power: wheel.rotation.z += delta*7.6
+	var pressure:=.64 if power else (2.17+.19*sin(wheel.rotation.z) if cranking else 2.77)
+	gauge.rotation.z=lerpf(gauge.rotation.z,pressure,1.-exp(-3.*delta))

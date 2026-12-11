@@ -31,6 +31,8 @@ var mine_cell:Node3D
 var mine_lid:Node3D
 var clinic_lantern:MeshInstance3D
 var patient:Node3D
+var opening:Node3D
+var pump:Node3D
 
 func _ready()->void:
 	_configure_inputs()
@@ -38,6 +40,7 @@ func _ready()->void:
 	_bind_key("cycle_interaction",KEY_F)
 	if not CampaignState.valley.has("seed"):
 		CampaignState.valley["seed"]=randi()
+		CampaignState.valley["hour"]=6.55
 		CampaignState.save()
 	add_child(land)
 	land.build(CampaignState.valley.seed,CampaignState.valley.get("hour",LAND.DAYLIGHT.FIRST_HOUR))
@@ -58,6 +61,10 @@ func _ready()->void:
 	_player.resonance_cast.connect(_play_sound.bind(IMPACT_SOUND,-8,.74))
 	apply_rewards()
 	residents()
+	if CampaignState.valley.get("bridge_memory",false) or not CampaignState.valley.get("arrived",false):
+		pump=preload("res://scripts/story/clinic_pump.gd").new()
+		add_child(pump)
+		pump.install(self)
 	expedition_residents()
 	add_child(escort)
 	escort.setup(self)
@@ -72,13 +79,21 @@ func _ready()->void:
 	encounters()
 	interface()
 	refresh_clinic()
-	update_display()
 	land.cutaway(last,_player.position.y,camera.global_position)
-	if not CampaignState.valley.has("arrived"):
-		story("A oficina de Ivo","O fole da forja sopra devagar. Ivo larga o martelo quando vê seu implante acender. Da clínica, do outro lado da praça, vem o ruído irregular de uma bomba.",{"start":"Levantar da bancada"},func(_k):
-			mark("arrived",true)
-			_play_sound(preload("res://assets/district/salvage/knife_draw_ufx_1.ogg"),-12)
-			_player.draw_sword())
+	if CampaignState.valley.get("arrived",false):
+		update_display()
+	else:
+		opening=preload("res://scripts/story/bridge_prologue.gd").new()
+		add_child(opening)
+		opening.finished.connect(_finish_opening)
+		opening.begin(self)
+
+func _finish_opening()->void:
+	opening=null
+	CampaignState.valley.merge({"arrived":true,"outage":true,"bridge_memory":true},true)
+	refresh_clinic()
+	update_display()
+	checkpoint()
 
 func mark(key:String,value:Variant)->void:
 	CampaignState.valley[key]=value
@@ -89,6 +104,7 @@ func mark(key:String,value:Variant)->void:
 	checkpoint()
 
 func checkpoint()->void:
+	if is_instance_valid(opening):return
 	CampaignState.valley["position"]=Vector2(_player.position.x,_player.position.z)
 	CampaignState.valley["hour"]=land.daylight.hour
 	CampaignState.save()
@@ -301,6 +317,10 @@ func refresh_clinic()->void:
 	for window in land.clinic_windows:
 		window.material_override=glass
 	if lit: patient.position=land.point(land.sites.clinic+Vector2(-1.8,.65))
+	if is_instance_valid(pump):
+		pump.refresh(self)
+		if CampaignState.valley.get("bridge_memory",false) and CampaignState.side.get("clinica","")!="B":
+			patient.position=land.point(land.sites.clinic+Vector2(1.32,-.33))
 	if CampaignState.side.get("comboio","")=="A":
 		folk.trader.node.position=land.point(land.sites.inn+Vector2(1.5,4.0))
 
@@ -378,13 +398,22 @@ func interact(id:String)->void:
 				say("Bento, acendedor","Esperei o carro de óleo até de madrugada. No lugar do sino de Davi, ouvi quatro patas de ferro. Se vir o cão baixar o peito, saia da frente da arrancada.")
 		"miller":say("Nilo","Mandávamos tábuas para o cais. Agora a Coroa conta cada viga que passa na ponte. A leste há pedras rasas e água pelos tornozelos.")
 		"courier":say("Bel","Siga os marcos de bronze para o norte. O Palácio fica junto à muralha. Sem o mapa do arquivo, ninguém passa do portão.")
-		"ivo": say("Ivo Renn","A torre de cobre marca a Catedral. Siga a estrada até a ponte do pedágio. Se a guarda apertar, vá pelo comboio e atravesse o vau. A médica também está precisando de uma mão.")
+		"ivo":
+			if is_instance_valid(pump) and pump.cranking:
+				say("Ivo Renn","Quando eu solto a manivela, a agulha cai. Pergunta à Lia o que falta. Eu aguento mais um pouco.")
+			else: say("Ivo Renn","A torre de cobre marca a Catedral. Siga a estrada até a ponte do pedágio. Se a guarda apertar, vá pelo comboio e atravesse o vau.")
 		"doctor":
-			if jobs.get("clinica","")=="A": say("Lia","Téo já voltou para a enfermaria. Ouça: as bombas estão trabalhando outra vez.")
+			if jobs.get("clinica","")=="A": say("Lia","Téo dormiu assim que a bomba pegou. Aquela veterana no caminho da Catedral, a Alda, perguntou pela dona da fivela.")
 			elif jobs.get("clinica","")=="B": say("Lia","Vendemos os últimos acumuladores. Por enquanto, só podemos atender de dia.")
 			elif CampaignState.valley.get("cell",false):
-				story("A última lâmpada","A célula cabe na caixa de distribuição da enfermaria.",{"A":"Ligar a clínica · +12 de vida","later":"Guardar a célula"},func(k):
+				story("A última lâmpada","Lia afasta a tampa do painel. “Encaixa aqui. Quando a agulha chegar no verde, eu aviso o Ivo que pode soltar.”",{"A":"Ligar a clínica · +12 de vida","later":"Guardar a célula"},func(k):
 					if k=="A": finish_job("clinica","A"))
+			elif CampaignState.valley.get("bridge_memory",false):
+				story("A última lâmpada","Lia segura a máscara sobre o rosto de Téo. “A célula queimou. Tem uma no depósito da mina. Ou Davi pode te ceder a reserva do comboio.”",{"mine":"Buscar a célula na mina","convoy":"Negociar com Davi","later":"Voltar depois"},func(route):
+					if route!="later":
+						CampaignState.valley["cell_route"]=route
+						accept_job("clinica")
+						update_display())
 			else:
 				story("A última lâmpada","A bomba parou. Tem uma célula na mina, a oeste. Davi carrega outra no comboio. Traga qualquer uma das duas.",{"yes":"Buscar uma célula","later":"Agora não"},func(k):
 					if k=="yes":
@@ -401,6 +430,7 @@ func interact(id:String)->void:
 					if k=="sell":finish_job("clinica","B"))
 			elif jobs.get("clinica","")=="em curso" and not CampaignState.valley.get("cell",false):
 				if not CampaignState.valley.get("seen_ford",false):
+					if CampaignState.valley.get("cell_route","")=="convoy":mark("davi_requests_ford",true)
 					say("Carga de retorno","Davi aceita trocar a célula por uma rota segura. Reconheça o vau a noroeste do comboio e volte com a notícia.")
 					return
 				story("Carga de retorno","Davi tem uma célula reserva. Em troca, quer a localização de uma travessia que evite o pedágio.",{"deal":"Indicar o vau e receber a célula","later":"Sair"},func(k):
@@ -423,7 +453,9 @@ func interact(id:String)->void:
 				story("A última transmissão","O relé guarda o pedido de uma engenheira para que avisem sua família.",{"A":"Transmitir a despedida · +12 de vida","B":"Preservar o registro · +4 de ataque"},func(k):finish_job("poco",k))
 			else:say("Relé de manutenção","O selo da pousada aparece gravado na tampa. Há uma voz presa à frequência.")
 		"veteran":
-			if jobs.get("armadura","") in ["A","B"]:say("Alda","Reconheço essa estrada. Obrigada por ter voltado.")
+			if CampaignState.valley.get("bridge_memory",false) and not CampaignState.valley.get("bridge_witness",false):
+				story("Alda · A ponte do pedágio","“Dois toques era passagem livre. Eu mesma toquei o sino. Ouvi você mandar abrir, Nara.” Alda olha para a fivela. “Na Catedral tem uma cópia da ordem. Olha quem assinou.”",{"listen":"Guardar o testemunho"},func(_k):mark("bridge_witness",true))
+			elif jobs.get("armadura","") in ["A","B"]:say("Alda","Reconheço essa estrada. Obrigada por ter voltado.")
 			elif CampaignState.valley.get("record",false):
 				story("O nome na armadura","O registro descreve a evacuação que Alda tentou esquecer.",{"A":"Restituir a memória · +12 de vida","B":"Apagar o registro · +4 de ataque"},func(k):finish_job("armadura",k))
 			else:
@@ -435,7 +467,10 @@ func interact(id:String)->void:
 				mark("record",true)
 				say("Arquivo recuperado","O nome de Alda consta da última ordem. Volte à entrada da Catedral.")
 			else:say("Arquivo do pedágio","Registros da guarda. A veterana junto à Catedral conhece o código.")
-		"patient":say("Téo","Já consigo respirar melhor." if jobs.get("clinica","")=="A" else "Lia disse para esperar aqui enquanto a enfermaria está escura.")
+		"patient":
+			if jobs.get("clinica","")=="A":say("Téo","Agora dá pra ouvir os passarinhos por cima da máquina.")
+			elif CampaignState.valley.get("bridge_memory",false) and jobs.get("clinica","")!="B":say("Téo","Quando o Ivo cansa, eu conto até dez pra ele. Quer contar comigo?")
+			else:say("Téo","Lia disse para esperar aqui enquanto a enfermaria está escura.")
 		"cathedral":enter_region(2)
 		"palace":
 			if CampaignState.map_choice.is_empty():say("Palácio de Véspera","O portão exige a chave do arquivo da Catedral.")
@@ -638,6 +673,7 @@ func update_display()->void:
 	var objective:="Procure o arquivo da Catedral" if CampaignState.map_choice.is_empty() else "Siga para o Palácio"
 	if not tracked.is_empty():objective=MAP.step(tracked)[1]
 	elif CampaignState.valley.get("destination","")==site:objective="Siga até o local marcado"
+	elif not MAP.opening_step().is_empty():objective=MAP.opening_step()[1]
 	journal.text=objective+"\n"+str(MAP.NAMES[site])+(" · Você chegou" if p.distance_to(land.sites[site])<=4. else " · %d m"%meters)
 	var nearby_cart:=escort.active() and p.distance_to(Vector2(escort.position.x,escort.position.z))<14.
 	if site==escort.PIN:

@@ -17,9 +17,9 @@ static func save() -> void:
 	if cfg.save(FILE) != OK:
 		push_error("Falha ao salvar campanha.")
 
-static func restore() -> void:
+static func restore() -> bool:
 	var cfg := ConfigFile.new()
-	if cfg.load(FILE) == OK:
+	if cfg.load(FILE) == OK and cfg.has_section_key("campaign","chapter"):
 		valley = cfg.get_value("campaign","valley",{})
 		chapter = clampi(int(cfg.get_value("campaign","chapter",1)),1,3)
 		map_choice = str(cfg.get_value("campaign","map",""))
@@ -27,6 +27,8 @@ static func restore() -> void:
 		side = cfg.get_value("campaign","side",{})
 		endings = cfg.get_value("campaign","endings",{})
 		ending = str(cfg.get_value("campaign","ending",""))
+		return true
+	return false
 
 static func reset() -> void:
 	map_choice = ""

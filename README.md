@@ -17,7 +17,9 @@ O projeto inclui três capítulos, quatro missões secundárias, cinco tipos de 
 
 ## Vale da Fundição
 
-Uma nova campanha começa na oficina de Ivo. O vale procedural tem 768 metros de lado, 21 destinos e estradas que atravessam o pomar e o pinhal. A semente da campanha determina os arredores da mina, a vegetação e o traçado das rotas. Cinco edifícios têm interiores no mesmo mapa.
+Escolha **Novo jogo** para ver a lembrança da evacuação da ponte. O prólogo dura cerca de 45 segundos, tem falas em português e legendas. Use **Esc** ou **Pular** para assumir o controle de Nara. **Continuar** retoma o capítulo salvo.
+
+Na oficina, Ivo ouve a bomba da clínica falhar. Acompanhe-o e fale com Lia. Há uma célula no depósito da mina e outra no comboio de Davi. O vale procedural tem 768 metros de lado, 21 destinos e estradas que atravessam o pomar e o pinhal. A semente da campanha determina os arredores da mina, a vegetação e o traçado das rotas. Cinco edifícios têm interiores no mesmo mapa.
 
 Use **M** para consultar o mapa e **E** para conversar ou interagir. A clínica, o comboio, o relé do vau e o arquivo do pedágio fazem parte de quatro missões opcionais. A Catedral guarda o mapa exigido pelo Palácio. Ambos possuem um portão de retorno ao vale. O jogo salva a posição durante a exploração e registra escolhas, descobertas e acampamentos vencidos.
 
