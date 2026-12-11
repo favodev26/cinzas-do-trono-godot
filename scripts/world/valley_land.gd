@@ -122,6 +122,8 @@ func group(p:Vector3)->Node3D:
 	add_child(n)
 	return n
 
+const VILLAGE_SQUARE := Vector2(-1,25)
+
 func build(seed_value:int,start_hour:=DAYLIGHT.FIRST_HOUR)->void:
 	rng.seed=seed_value
 	noise.seed=seed_value%2147483647
@@ -165,7 +167,7 @@ func build(seed_value:int,start_hour:=DAYLIGHT.FIRST_HOUR)->void:
 	sites["ruin"]=Vector2(rng.randf_range(-34,-25),rng.randf_range(-27,-18))
 	sites["mill"]=Vector2(rng.randf_range(-32,-24),rng.randf_range(24,31))
 	sites["lodge"]=Vector2(rng.randf_range(25,32),rng.randf_range(-26,-21))
-	var square:=Vector2(-1,25)
+	var square:=VILLAGE_SQUARE
 	trail([sites.forge+Vector2(0,4),square,sites.clinic+Vector2(0,4),sites.inn+Vector2(0,4)])
 	trail([square,Vector2(bridge_x,10),sites.bridge,Vector2(bridge_x,-19),sites.cathedral+Vector2(0,4)])
 	trail([square,sites.mine+Vector2(0,3)])

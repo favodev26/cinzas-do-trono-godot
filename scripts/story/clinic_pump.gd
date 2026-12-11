@@ -7,10 +7,14 @@ var smith_anim: AnimationPlayer
 var hand: SkeletonModifier3D
 var power := false
 var cranking := false
+var guiding := false
+var guide_walk:Tween
+var blanket:MeshInstance3D
 
 func install(host) -> void:
 	var land = host.land
 	position = land.point(land.sites.clinic+Vector2(-1.12,1.04))
+	blanket=land.rock(self,Vector3(2.92,.88,-1.58),Vector3(.69,.26,1.0),Color("#657d73"))
 	land.box(self,Vector3(0,.09,0),Vector3(.82,.18,.64),land.IRON)
 	land.post(self,Vector3(0,.54,0),Vector3(.50,.395,.51),Color("#476968"))
 	for y:float in [.22,.63,.91]:
@@ -56,10 +60,31 @@ func install(host) -> void:
 	hand.target = grip
 	hand.active = false
 
+func tend_patient(host) -> void:
+	var outcome:String=CampaignState.side.get("clinica","")
+	blanket.visible=outcome not in ["A","B"]
+	var site:Vector2=host.land.sites.clinic
+	var boy:Node3D=host.patient
+	if blanket.visible:
+		boy.position=host.land.point(site)+Vector3(1.8,.79,-.20)
+		boy.rotation=Vector3(-PI*.5,0,0)
+		host.folk.doctor.node.position=host.land.point(site+Vector2(.94,-.74))
+		host.folk.doctor.node.rotation.y=1.92
+	else:
+		boy.rotation=Vector3.ZERO
+		if outcome=="A": boy.position=host.land.point(site+Vector2(1.32,-.33))
+		else: boy.position=host.land.point(host.land.sites.inn+Vector2(-.83,.6))
+		host.folk.doctor.node.position=host.land.point(site+Vector2(.25,-.5))
+		host.folk.doctor.node.rotation.y=.22
+
 func refresh(host) -> void:
 	if not CampaignState.valley.get("bridge_memory",false): return
 	var working_before := cranking
 	var outcome:String = CampaignState.side.get("clinica","")
+	if guiding:
+		if outcome not in ["A","B"]:return
+		guide_walk.kill()
+		guiding=false
 	power = outcome=="A"
 	cranking = outcome not in ["A","B"]
 	var ivo:Node3D = host.folk.ivo.node
@@ -82,6 +107,29 @@ func refresh(host) -> void:
 	hand.active = cranking
 	if power and not steam.playing: steam.play()
 	elif not power: steam.stop()
+
+func lead_from(host,start:Vector3) -> void:
+	var ivo:Node3D=host.folk.ivo.node
+	guiding=true
+	cranking=false
+	hand.active=false
+	ivo.position=start
+	smith_anim.play("estrada/Marcha",.18)
+	guide_walk=ivo.create_tween()
+	var previous:=start
+	var clinic:Vector2=host.land.sites.clinic
+	for stop:Vector2 in [host.land.VILLAGE_SQUARE,clinic+Vector2(0,3.6),clinic+Vector2(0,2.15),clinic+Vector2(-.94,1.92)]:
+		var point:Vector3=host.land.point(stop)
+		var heading:=point-previous
+		var duration:=maxf(.12,heading.length()/2.35)
+		var yaw:=atan2(heading.x,heading.z)
+		guide_walk.tween_method(func(v:float): ivo.rotation.y=lerp_angle(ivo.rotation.y,yaw,v),0.,1.,minf(.20,duration))
+		guide_walk.parallel().tween_property(ivo,"position",point,duration)
+		previous=point
+	guide_walk.tween_callback(func():
+		guiding=false
+		refresh(host)
+		host.update_display())
 
 func _process(delta:float) -> void:
 	if cranking: wheel.rotation.z += delta*2.4

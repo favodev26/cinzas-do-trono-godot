@@ -9,8 +9,16 @@ static var side := {}
 static var endings := {}
 static var valley := {}
 static var ending := ""
+static var rehearsing := false
+
+static func revisit_bridge() -> void:
+	var seed_value: int = valley.get("seed",3817)
+	rehearsing = true
+	reset()
+	valley = {"seed":seed_value,"hour":6.55}
 
 static func save() -> void:
+	if rehearsing: return
 	var cfg := ConfigFile.new()
 	for pair in [["valley",valley],["chapter",chapter],["map",map_choice],["side",side],["endings",endings],["ending",ending]]:
 		cfg.set_value("campaign",pair[0],pair[1])

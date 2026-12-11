@@ -17,7 +17,7 @@ O projeto inclui três capítulos, quatro missões secundárias, cinco tipos de 
 
 ## Vale da Fundição
 
-Escolha **Novo jogo** para ver a lembrança da evacuação da ponte. O prólogo dura cerca de 45 segundos, tem falas em português e legendas. Use **Esc** ou **Pular** para assumir o controle de Nara. **Continuar** retoma o capítulo salvo.
+Escolha **Novo jogo** para viver a evacuação da ponte. Ao ouvir o sino, use **E** ou clique em **Puxar a corrente** para erguer a grade e deixar os moradores passarem. A abertura tem cerca de 28 segundos de cena, além do tempo que você passar junto à corrente. Há falas e legendas em português. **Esc** pula a abertura. Se você já tem uma campanha, **Rever prólogo** permite jogar a lembrança e voltar ao menu. **Continuar** retoma o capítulo salvo.
 
 Na oficina, Ivo ouve a bomba da clínica falhar. Acompanhe-o e fale com Lia. Há uma célula no depósito da mina e outra no comboio de Davi. O vale procedural tem 768 metros de lado, 21 destinos e estradas que atravessam o pomar e o pinhal. A semente da campanha determina os arredores da mina, a vegetação e o traçado das rotas. Cinco edifícios têm interiores no mesmo mapa.
 

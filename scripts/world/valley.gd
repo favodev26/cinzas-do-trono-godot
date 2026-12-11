@@ -89,9 +89,14 @@ func _ready()->void:
 		opening.begin(self)
 
 func _finish_opening()->void:
+	if CampaignState.rehearsing:
+		get_tree().call_deferred("change_scene_to_file","res://scenes/Boot.tscn")
+		return
+	var start:Vector3=opening.guide_start()
 	opening=null
 	CampaignState.valley.merge({"arrived":true,"outage":true,"bridge_memory":true},true)
 	refresh_clinic()
+	pump.lead_from(self,start)
 	update_display()
 	checkpoint()
 
@@ -319,8 +324,7 @@ func refresh_clinic()->void:
 	if lit: patient.position=land.point(land.sites.clinic+Vector2(-1.8,.65))
 	if is_instance_valid(pump):
 		pump.refresh(self)
-		if CampaignState.valley.get("bridge_memory",false) and CampaignState.side.get("clinica","")!="B":
-			patient.position=land.point(land.sites.clinic+Vector2(1.32,-.33))
+		pump.tend_patient(self)
 	if CampaignState.side.get("comboio","")=="A":
 		folk.trader.node.position=land.point(land.sites.inn+Vector2(1.5,4.0))
 
@@ -673,6 +677,7 @@ func update_display()->void:
 	var objective:="Procure o arquivo da Catedral" if CampaignState.map_choice.is_empty() else "Siga para o Palácio"
 	if not tracked.is_empty():objective=MAP.step(tracked)[1]
 	elif CampaignState.valley.get("destination","")==site:objective="Siga até o local marcado"
+	elif is_instance_valid(pump) and pump.guiding:objective="Siga Ivo até a clínica"
 	elif not MAP.opening_step().is_empty():objective=MAP.opening_step()[1]
 	journal.text=objective+"\n"+str(MAP.NAMES[site])+(" · Você chegou" if p.distance_to(land.sites[site])<=4. else " · %d m"%meters)
 	var nearby_cart:=escort.active() and p.distance_to(Vector2(escort.position.x,escort.position.z))<14.

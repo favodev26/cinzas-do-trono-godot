@@ -1,8 +1,9 @@
 extends Node3D
 ## The bridge and the workshop are the actual places in this campaign's seed.
 signal finished
-const LENGTH := 44.5
-const CUTS: Array[float] = [5.6,10.6,17.8,23.5,30.4,36.8]
+const LATCH := 5.2
+const LENGTH := 28.2
+const CUTS: Array[float] = [2.7,LATCH,10.8,13.9,17.4,19.8,23.55]
 const FONT := preload("res://assets/hud/pixelify.ttf")
 var host
 var bridge := Vector3.ZERO
@@ -11,6 +12,18 @@ var clinic := Vector3.ZERO
 var dawn := 6.55
 var camera := Camera3D.new()
 var audio := AudioStreamPlayer.new()
+var wind := AudioStreamPlayer.new()
+var gate := preload("res://scripts/story/toll_gate.gd").new()
+var gesture := preload("res://scripts/story/nara_memory_pose.gd").new()
+var second_grip := Node3D.new()
+var left_hand: SkeletonModifier3D
+var implant := Node3D.new()
+var signal_light := OmniLight3D.new()
+var workshop_key := OmniLight3D.new()
+var ink := ColorRect.new()
+var pull := Button.new()
+var released := false
+var clock := 0.
 var memory := Node3D.new()
 var bell := Node3D.new()
 var chain := Node3D.new()
@@ -29,6 +42,7 @@ var shot := -1
 var done := false
 var actors := {}
 var crowd := ["marta","avel","luzia"]
+var luggage: Array[BoneAttachment3D] = []
 var guard:Node3D
 var guard_was_visible := false
 var hero: CharacterBody3D
@@ -67,22 +81,30 @@ func begin(valley) -> void:
 	host.overlay.hide()
 	get_tree().paused = true
 	_make_props()
+	_pack_for_crossing()
 	_make_titles()
 	add_child(audio)
 	audio.stream = preload("res://assets/story/ponte.wav")
 	audio.play()
-	host.land.daylight.set_hour(5.2)
-	host.land.daylight.environment.fog_light_color = Color("#879daf")
-	host.land.daylight.environment.fog_density = .029
+	add_child(wind)
+	var air:AudioStreamWAV=preload("res://assets/story/vento_ponte.wav").duplicate()
+	air.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	air.loop_end=air.get_length()*air.mix_rate
+	wind.stream=air
+	wind.play()
+	host.land.daylight.set_hour(5.0)
+	host.land.daylight.environment.fog_light_color = Color("#84979a")
+	host.land.daylight.environment.fog_density = .019
 	host.land.bridge_cover.show()
 	_frame(0.)
 
-func _reach(actor:Node3D, point:Node3D) -> SkeletonModifier3D:
+func _reach(actor:Node3D, point:Node3D,side:="r") -> SkeletonModifier3D:
 	var skeleton := actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
-	skeleton_modes[skeleton] = skeleton.process_mode
+	if not skeleton_modes.has(skeleton): skeleton_modes[skeleton] = skeleton.process_mode
 	skeleton.process_mode = Node.PROCESS_MODE_ALWAYS
 	var modifier := preload("res://scripts/story/reach.gd").new()
 	modifier.guard_arm = actor==hero
+	modifier.side = side
 	skeleton.add_child(modifier)
 	modifier.target = point
 	return modifier
@@ -91,6 +113,14 @@ func _make_props() -> void:
 	var land = host.land
 	add_child(memory)
 	memory.position = bridge
+	memory.add_child(gate)
+	gate.build(land)
+	var edge := OmniLight3D.new()
+	memory.add_child(edge)
+	edge.position=Vector3(1.20,2.10,-3.37)
+	edge.light_color=Color("#8ebbc6")
+	edge.light_energy=2.8
+	edge.omni_range=5.
 	memory.add_child(bell)
 	bell.position = Vector3(.69,2.36,3.38)
 	land.beam(memory,Vector3(1.47,2.45,2.83),Vector3(.63,2.45,3.43),.095,land.WOOD)
@@ -111,6 +141,7 @@ func _make_props() -> void:
 	memory.add_child(chain)
 	chain.position = Vector3(.95,1.64,-1.75)
 	land.beam(memory,Vector3(1.48,1.73,-1.75),Vector3(.91,1.73,-1.75),.105,land.WOOD)
+	land.beam(memory,Vector3(.94,1.77,-1.75),Vector3(1.16,2.39,-2.44),.037,land.IRON)
 	for i in 14:
 		var mesh := TorusMesh.new()
 		mesh.inner_radius=.031
@@ -120,9 +151,28 @@ func _make_props() -> void:
 		var loop = land.piece(chain,mesh,Vector3.DOWN*i*.065,Vector3(1.,1.,1.25),land.IRON,true)
 		loop.rotation=Vector3(PI/2.,0,(i%2)*1.12)
 	chain.add_child(link)
-	link.position = Vector3.DOWN*.48
+	link.position = Vector3.DOWN*.37
+	land.post(chain,Vector3.DOWN*.32,Vector3(.068,.082,.068),Color("#975340"))
+	for band:float in [.24,.40]:
+		land.post(chain,Vector3.DOWN*band,Vector3(.078,.012,.078),land.COPPER)
+	chain.add_child(second_grip)
+	second_grip.position=Vector3.DOWN*.23
+	var skeleton:=hero.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	skeleton.add_child(gesture)
 	hand = _reach(hero,link)
 	hand.active = false
+	left_hand = _reach(hero,second_grip,"l")
+	left_hand.active=false
+	add_child(implant)
+	implant.add_child(signal_light)
+	signal_light.light_color=Color("#6dcfd5")
+	signal_light.omni_range=.68
+	implant.hide()
+	add_child(workshop_key)
+	workshop_key.position=forge+Vector3(-.99,1.91,-.52)
+	workshop_key.light_color=Color("#ffc18d")
+	workshop_key.omni_range=4.3
+	workshop_key.light_energy=1.35
 	add_child(bench)
 	bench.position = forge+Vector3(.74,0,-.75)
 	land.box(bench,Vector3(0,.70,0),Vector3(.68,.18,.52),land.IRON,true)
@@ -152,6 +202,12 @@ func _make_titles() -> void:
 	page.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	layer.add_child(page)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.add_child(ink)
+	ink.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ink.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var print_pass:=ShaderMaterial.new()
+	print_pass.shader=preload("res://assets/story/bridge_ink.gdshader")
+	ink.material=print_pass
 	for bottom:bool in [false,true]:
 		var bar := ColorRect.new()
 		bar.color = Color("#101618")
@@ -186,15 +242,69 @@ func _make_titles() -> void:
 	skip.add_theme_font_override("font",FONT)
 	skip.add_theme_font_size_override("font_size",20)
 	skip.pressed.connect(finish)
+	page.add_child(pull)
+	pull.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	pull.offset_left=-145
+	pull.offset_right=145
+	pull.offset_top=-154
+	pull.offset_bottom=-107
+	pull.text="E    Puxar a corrente"
+	pull.add_theme_font_size_override("font_size",22)
+	for state:String in ["normal","hover","pressed","focus"]:
+		var panel:=StyleBoxFlat.new()
+		panel.bg_color=Color("#18292ae8") if state=="normal" else Color("#384c49")
+		panel.border_color=Color("#f1c18b")
+		panel.border_width_bottom=2
+		pull.add_theme_stylebox_override(state,panel)
+	pull.pressed.connect(release_gate)
+	pull.hide()
+
+func _pack_for_crossing() -> void:
+	var land=host.land
+	for i in crowd.size():
+		var skeleton:=host.folk[crowd[i]].node.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+		var back:=BoneAttachment3D.new()
+		skeleton.add_child(back)
+		back.bone_name="spine_03"
+		luggage.append(back)
+		var fabric:Color=[Color("#a79a78"),Color("#864a3d"),Color("#758176")][i]
+		land.rock(back,Vector3(0,-.025,-.22),Vector3(.44,.52,.28),fabric)
+		var roll=land.post(back,Vector3(0,.17,-.24),Vector3(.18,.245,.18),fabric.lightened(.16))
+		roll.rotation.z=PI*.5
+		for side:float in [-1.,1.]:
+			land.beam(back,Vector3(side*.12,.18,-.24),Vector3(side*.13,-.21,-.31),.032,land.WOOD)
+			land.beam(back,Vector3(side*.12,.17,-.08),Vector3(side*.10,-.20,.14),.041,land.WOOD)
+		if i==0:
+			land.beam(back,Vector3(-.2,-.14,-.23),Vector3(-.29,.36,-.23),.031,land.WOOD)
+			land.beam(back,Vector3(-.29,.35,-.23),Vector3(-.38,.30,-.23),.016,land.IRON)
+			var glow=land.rock(back,Vector3(-.38,.19,-.23),Vector3(.12,.16,.12),land.COPPER)
+			glow.material_override=land.enamel(Color("#ffd294"))
+			for y:float in [.10,.27]:
+				land.post(back,Vector3(-.38,y,-.23),Vector3(.15,.012,.15),land.IRON)
+
+func _clear_luggage() -> void:
+	for bundle in luggage:bundle.queue_free()
+	luggage.clear()
 
 func _input(event:InputEvent) -> void:
 	if not done and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		finish()
+	elif not done and pull.visible and event.is_action_pressed("interact"):
+		get_viewport().set_input_as_handled()
+		release_gate()
+
+func release_gate() -> void:
+	if done or released or elapsed<LATCH: return
+	released=true
+	pull.hide()
+	audio.stream=preload("res://assets/story/corrente.wav")
+	audio.play()
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(host) or done: return
-	elapsed += delta
+	clock+=delta
+	elapsed=elapsed+delta if released else minf(LATCH,elapsed+delta)
 	if elapsed >= LENGTH:
 		finish()
 		return
@@ -213,112 +323,176 @@ func _words(who:String,line:String) -> void:
 	caption.text=line
 
 func _frame(delta:float) -> void:
-	var t := elapsed
-	var current := CUTS.bsearch(t,false)
-	var cut := current!=shot
-	shot=current
-	filter.color = Color(0,0,0,1.-smoothstep(2.95,4.9,t)) if t<5. else Color(0,0,0,0)
+	var previous:=shot
+	shot=CUTS.bsearch(elapsed,false)
+	filter.color=Color(0,0,0,1.-smoothstep(.08,.72,elapsed))
 	if shot<=2:
-		hero.position=bridge+Vector3(.59,0,-1.48)
-		hero.rotation.y=-.75
-		for i in crowd.size():
-			var npc:Node3D=host.folk[crowd[i]].node
-			npc.position=bridge+Vector3(-.67+(i%2)*.55,0,-4.8+t*.61-i*1.40)
-			npc.rotation.y = 0
-			host.walkers[crowd[i]].anim.advance(delta)
-		bell.rotation.z = .36*sin(t*5.1)*exp(-maxf(0.,t-2.9)*.66)
-		chain.rotation.x = .035*sin(t*4.2)
+		_bridge(delta)
+	else:
+		if previous<3: _wake_up()
+		_workshop(delta,previous!=shot)
+	hero_anim.advance(delta)
+	smith_anim.advance(delta)
+
+func _bridge(delta:float) -> void:
+	var t:=elapsed
+	var action:=maxf(0.,t-LATCH)
+	var effort:=smoothstep(0.,.37,action)*(1.-smoothstep(2.10,2.96,action))
+	var lift:=smoothstep(.32,1.65,action)
+	gate.sample(lift,clock)
+	chain.position=Vector3(.94,1.68-.31*effort,-1.73+.10*effort)
+	chain.rotation.x=.038*sin(clock*3.)*(1.-effort)+effort*.17
+	bell.rotation.z=.24*sin(clock*5.4)*exp(-maxf(0.,clock-1.7)*.88)
+	hero.position=bridge+Vector3(.86-effort*.025,-effort*.045,-1.73+effort*.035)
+	hero.rotation.y=-.88-.26*effort+1.18*smoothstep(2.3,4.3,action)
+	gesture.effort=effort
+	gesture.gaze=.30*sin(clock*.81)*(1.-effort)
+	hand.active=t>=2.7
+	hand.influence=smoothstep(2.7,3.5,t)*(1.-smoothstep(2.6,3.8,action))
+	left_hand.active=action>0. and action<3.05
+	left_hand.influence=smoothstep(0.,.33,action)*(1.-smoothstep(2.3,3.05,action))
+	for i in crowd.size():
+		var npc:Node3D=host.folk[crowd[i]].node
+		var anim:AnimationPlayer=host.walkers[crowd[i]].anim
+		var lane:float=[-.54,.06,-.35][i]
+		var approach:=minf(1.,t/(2.1+i*.52))
+		var walking:=maxf(0.,action-1.30-.24*i)
+		var z:float=-4.9-.76*i+1.50*approach+walking*(1.52+.05*i)
+		npc.position=bridge+Vector3(lane+.10*sin(walking*1.4+i),0,z)
+		npc.rotation.y=.04*sin(clock*.85+i)
+		_pose(anim,"estrada/Marcha" if approach<1. or walking>0. else "Idle")
+		anim.advance(delta)
 	match shot:
 		0:
-			_view(bridge+Vector3(.30,1.80,4.42+t*.045),bell.global_position+Vector3.DOWN*.22,37)
-			_words("","[O sino toca duas vezes.]" if t>.36 else "")
+			var u:=smoothstep(0.,2.7,t)
+			_view(bridge+Vector3(.40,1.80,5.22-.82*u),bridge+Vector3(.41,1.83,1.14-.52*u),46)
+			_words("PONTE DO PEDÁGIO","[Dois toques de sino.]" if t>.21 else "")
 		1:
-			var pace := (t-5.6)*.61
-			_view(bridge+Vector3(.78,.36,-1.95+pace),bridge+Vector3(-.5,.43,-1.40+pace),56)
-			_words("PONTE DO PEDÁGIO","O dia da evacuação")
+			var u:=smoothstep(2.7,LATCH,t)
+			_view(bridge+Vector3(-.94,1.48,.58-.32*u),bridge+Vector3(.04,1.29,-2.62),48)
+			_words("","")
 		2:
-			hand.active=true
-			_view(bridge+Vector3(-.34,1.39,-3.56+(t-10.6)*.07),hero.position+Vector3(.10,1.39,-.11),43)
-			_words("NARA","Deixa aberto!" if t>=14.75 else "")
-			if t<14.75: speaker.text=""
-			filter.color=Color(.94,.96,.92,smoothstep(17.26,17.79,t))
+			pull.visible=not released
+			if action>0. and action<1.30:
+				_view(bridge+Vector3(1.35,1.46,-2.39),hero.position+Vector3(.005,1.30,.035),53)
+			elif action<2.55:
+				_view(bridge+Vector3(-1.01,1.44,.24-.17*lift),bridge+Vector3(.25,1.24,-2.27),48)
+			else:
+				var stride:=smoothstep(2.55,5.60,action)
+				_view(bridge+Vector3(1.11,1.64,-.15+.86*stride),bridge+Vector3(-.19,1.32,-2.32+1.93*stride),50)
+			if action<1.: _words("","")
+			elif action<3.: _words("NARA","Deixa aberto!")
+			else: _words("","")
+			filter.color=Color(.90,.81,.62,smoothstep(5.30,5.59,action))
+
+func _wake_up() -> void:
+	memory.hide()
+	ink.hide()
+	wind.stop()
+	hand.active=false
+	left_hand.active=false
+	_clear_luggage()
+	gesture.effort=0.
+	for id:String in crowd: host.folk[id].node.transform=actors[id]
+	host.land.daylight.set_hour(dawn)
+	host.land.buildings.forge.hide()
+	hero.position=forge+Vector3(-.02,.09,.87)
+	hero.rotation.y=-.58
+	ivo.position=forge+Vector3(.65,.075,-.08)
+	ivo.rotation.y=PI
+	_pose(smith_anim,"Idle")
+	smith_hand.active=true
+
+func _workshop(delta:float,cut:bool) -> void:
+	var t:=elapsed
+	match shot:
 		3:
-			if cut:
-				memory.hide()
-				hand.active=false
-				for id:String in crowd: host.folk[id].node.transform=actors[id]
-				host.land.daylight.set_hour(dawn)
-				host.land.buildings.forge.hide()
-				hero.position=forge+Vector3(-.02,.09,.87)
-				hero.rotation.y=-.58
-				ivo.position=forge+Vector3(.65,.075,-.08)
-				ivo.rotation.y=PI
-				_pose(smith_anim,"Idle")
-				smith_hand.active=true
-			filter.color=Color(.94,.96,.92,1.-smoothstep(17.8,18.6,t))
-			var stroke := 0.
-			for beat:float in [19.25,20.48,22.0]:
-				stroke += exp(-pow((t-beat+.22)/.115,2.))*.84-exp(-pow((t-beat)/.082,2.))*.47
+			filter.color=Color(.90,.81,.62,1.-smoothstep(10.8,11.02,t))
+			var stroke:=0.
+			for beat:float in [11.16,12.08]:
+				stroke+=exp(-pow((t-beat+.23)/.128,2.))*.91-exp(-pow((t-beat)/.082,2.))*.47
 			hammer.rotation.x=-.14+stroke
-			_view(bench.global_position+Vector3(-.44,1.22,-.84-(t-17.8)*.027),bench.global_position+Vector3(0,.87,0),38)
-			_words("OFICINA DE IVO","[Um martelo endireita a fivela.]" if t<21.3 else "")
+			gesture.gaze=-.30
+			_view(bench.global_position+Vector3(-.39,1.20,-.71-.13*smoothstep(10.8,13.9,t)),bench.global_position+Vector3(0,.86,0),38)
+			_words("OFICINA DE IVO","[Batidas de martelo.]")
 		4:
 			if cut:
 				smith_hand.active=false
 				hammer.hide()
 				_pose(smith_anim,"Idle_Talking")
-			ivo.rotation.y=lerp_angle(PI,-.60,smoothstep(23.5,24.32,t))
-			_view(forge+Vector3(2.52,1.59,1.78+(t-23.5)*.045),forge+Vector3(.35,1.31,.29),48)
-			_words("IVO","Guardei tua fivela, Nara.")
-			if t>27.4:
-				_view(clinic+Vector3(.75,1.45,2.45),host.pump.global_position+Vector3(0,.82,.3),44)
-				host.land.buildings.clinic.hide()
-				host.pump.wheel.rotation.z+=delta*maxf(.0,3.2*(29.65-t))
-				host.land.clinic_light.light_energy=1.6 if t<29.65 and sin(21.*t)>.0 else 0.
-				_words("CLÍNICA","[A bomba perde o ritmo e para.]")
+			var u:=smoothstep(13.9,15.,t)
+			ivo.rotation.y=lerp_angle(PI,-.60,u)
+			gesture.gaze=lerpf(-.30,.26,u)
+			_view(forge+Vector3(2.20,1.55,1.63-.18*u),forge+Vector3(.32,1.39,.31),44)
+			_words("IVO","Nara? Tá me ouvindo?")
 		5:
-			_view(forge+Vector3(-.55,1.66,-.30+(t-30.4)*.035),hero.position+Vector3(0,1.50,0),41)
-			if t<31.9: _words("","[Estalos no implante.]")
-			else: _words("IMPLANTE  ·  VOZ DE NARA","Fechem a ponte.")
+			host.land.buildings.clinic.hide()
+			host.pump.wheel.rotation.z+=delta*maxf(0.,(19.39-t)*3.4)
+			host.land.clinic_light.light_energy=maxf(0.,19.48-t)*(.62+.54*sin(16.*t))
+			if t<18.46:
+				_view(clinic+Vector3(.30,1.26,2.18-.09*smoothstep(17.4,18.46,t)),host.pump.global_position+Vector3(0,.95,.23),43)
+			else:
+				_view(clinic+Vector3(.37,1.52,1.94),clinic+Vector3(1.46,.96,-.91),46)
+			_words("","[A bomba engasga. Silêncio.]")
 		6:
+			var recoil:=smoothstep(19.8,20.53,t)*(1.-smoothstep(22.45,23.50,t))
+			gesture.listen=recoil
+			gesture.gaze=.24-.60*recoil
+			implant.show()
+			implant.position=hero.position+Vector3(-.16,1.46,-.11)
+			left_hand.target=implant
+			left_hand.active=true
+			left_hand.influence=recoil*.91
+			signal_light.light_energy=recoil*(.62+.13*sin(t*19.))
+			_view(forge+Vector3(-.65,1.67,-.48+.10*recoil),hero.position+Vector3(.012,1.49,-.015),37)
+			if t<20.55: _words("","[Estalo no implante.]")
+			else: _words("IMPLANTE  ·  VOZ DE NARA","Fechem a ponte.")
+		7:
 			if cut:
+				gesture.listen=0.
+				gesture.gaze=0.
+				left_hand.active=false
+				implant.hide()
 				_pose(smith_anim,"estrada/Marcha")
-				hero.position=forge+Vector3(.02,.095,1.35)
 				_pose(hero_anim,"passos/Caminhar")
-			var u := clampf((t-36.8)/6.1,0.,1.)
-			var yard := forge+Vector3(0,.10,3.74)
-			var doorway := forge+Vector3(0,.10,3.02)
-			ivo.position=(forge+Vector3(.65,.09,-.08)).lerp(doorway,minf(1.,u/.42))
-			if u>.42:
-				var destination := clinic+Vector3(0,.08,3.55)
-				ivo.position=doorway.lerp(destination,clampf((t-39.36)/5.15,0.,1.))
-				var direction:=destination-doorway
-				ivo.rotation.y=atan2(direction.x,direction.z)
-			else: ivo.rotation.y=0.
-			hero.position=(forge+Vector3(.02,.10,1.35)).lerp(yard,smoothstep(.12,.74,u))
-			hero.rotation.y=lerp_angle(PI,workshop_yaw,smoothstep(.60,.95,u))
-			if u>.74: _pose(hero_anim,"Idle")
+			var u:=smoothstep(23.55,27.90,t)
+			var step:=clampf((t-23.55)/4.18,0.,1.)
+			var door:=forge+Vector3(0,.10,3.12)
+			ivo.position=(forge+Vector3(.65,.075,-.08)).lerp(door,minf(1.,step/.46))
+			if step>.46:
+				ivo.position=door.lerp(guide_start(),(step-.46)/.54)
+				ivo.rotation.y=1.77
+			else: ivo.rotation.y=-.19
+			hero.position=(forge+Vector3(-.02,.09,.87)).lerp(forge+Vector3(0,.10,3.74),smoothstep(.03,.82,step))
+			hero.rotation.y=lerp_angle(PI,workshop_yaw,smoothstep(.54,.92,step))
+			if step>.82: _pose(hero_anim,"Idle")
 			host.camera.yaw=workshop_yaw
 			host.camera.update_view(1.)
-			var pull := smoothstep(0.,1.,u)
-			var eye:Vector3=(forge+Vector3(-1.55,1.75,5.48)).lerp(host.camera.global_position,pull)
+			var eye:Vector3=(forge+Vector3(-1.35,1.74,5.25)).lerp(host.camera.global_position,u)
 			var end_focus:Vector3=host.camera.global_position-host.camera.global_basis.z*4.
-			var focus:Vector3=(hero.position+Vector3.UP*1.30).lerp(end_focus,pull)
-			_view(eye,focus,lerpf(54.,host.camera.fov,pull))
-			if t<42.4: _words("IVO","Vem! A Lia não consegue girar aquilo e cuidar do menino.")
+			var focus:Vector3=(hero.position+Vector3.UP*1.34).lerp(end_focus,u)
+			_view(eye,focus,lerpf(50.,host.camera.fov,u))
+			if t<26.90: _words("IVO","A bomba parou. Vem!")
 			else: _words("","")
-	hero_anim.advance(delta)
-	smith_anim.advance(delta)
+
+func guide_start() -> Vector3:
+	return forge+Vector3(3.6,.10,3.82)
 
 func finish() -> void:
 	if done: return
 	done=true
+	_clear_luggage()
 	audio.stop()
+	wind.stop()
 	for id:String in crowd: host.folk[id].node.transform=actors[id]
 	if is_instance_valid(guard): guard.visible=guard_was_visible
 	hand.active=false
+	left_hand.active=false
+	gesture.active=false
 	smith_hand.active=false
 	hand.queue_free()
+	left_hand.queue_free()
+	gesture.queue_free()
 	smith_hand.queue_free()
 	for sk:Skeleton3D in skeleton_modes: sk.process_mode=skeleton_modes[sk]
 	if sword: sword.show()

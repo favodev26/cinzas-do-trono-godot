@@ -11,9 +11,9 @@ func _process_modification() -> void:
 	if not is_instance_valid(target): return
 	var sk := get_skeleton()
 	if upper < 0:
-		upper = sk.find_bone("UpperArm.R" if guard_arm else "upperarm_"+side)
-		lower = sk.find_bone("Forearm.R" if guard_arm else "lowerarm_"+side)
-		hand = sk.find_bone("Sword" if guard_arm else "hand_"+side)
+		upper = sk.find_bone("UpperArm."+side.to_upper() if guard_arm else "upperarm_"+side)
+		lower = sk.find_bone("Forearm."+side.to_upper() if guard_arm else "lowerarm_"+side)
+		hand = sk.find_bone(("Sword" if side=="r" else "WristBow") if guard_arm else "hand_"+side)
 	if mini(upper,mini(lower,hand)) < 0: return
 	var shoulder := sk.get_bone_global_pose(upper).origin
 	var elbow := sk.get_bone_global_pose(lower).origin
