@@ -21,7 +21,7 @@ func _ready() -> void:
 	print_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	print_layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	print_layer.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	print_layer.texture = preload("res://assets/story/travessia.webp")
+	print_layer.texture = preload("res://assets/festa/pinhao.webp")
 	var shade := ColorRect.new()
 	page.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -43,6 +43,11 @@ func _ready() -> void:
 	heading.add_theme_font_size_override("font_size",70)
 	heading.add_theme_constant_override("line_spacing",-19)
 	heading.modulate = Color("#ffebc6")
+	var campaign_title:=Label.new()
+	stack.add_child(campaign_title)
+	campaign_title.text="Pinhão, rei por engano"
+	campaign_title.add_theme_font_size_override("font_size",23)
+	campaign_title.modulate=Color("#ffd490")
 	var space := Control.new()
 	space.custom_minimum_size.y = 22
 	stack.add_child(space)
@@ -67,7 +72,7 @@ func _ready() -> void:
 	replay.visible = has_campaign
 	replay.pressed.connect(func():
 		if has_campaign and not loading:
-			CampaignState.revisit_bridge()
+			CampaignState.revisit_fair()
 			_enter())
 	resume.disabled = not has_campaign
 	resume.pressed.connect(_enter)

@@ -234,6 +234,8 @@ func set_terminal_available(available: bool) -> void:
 	_terminal_prompt.text = ("[E]  Recuperar o mapa" if cathedral else "[E]  Acionar o elevador") if available else ""
 	if available and reactor:
 		_terminal_prompt.text = "[E]  Acessar o núcleo"
+	if available and CampaignState.fair_campaign():
+		_terminal_prompt.text="[E]  Chamar Pinhão com milho" if reactor else "[E]  Retirar passe"
 	if not _terminal_prompt.text.is_empty():
 		if _prompt_tween and _prompt_tween.is_running(): _prompt_tween.kill()
 		_terminal_prompt.scale = Vector2.ONE * 0.88
@@ -276,6 +278,10 @@ func show_intro() -> void:
 	_restart_campaign_button.hide()
 	_restart_button.show()
 	_restart_button.text = "Entrar na nave" if cathedral else "Começar missão"
+	if cathedral and CampaignState.fair_campaign():
+		_victory_text.text="Um passe para ver o rei"
+		_description.text="Pinhão está no palácio. O passe de visita está neste guichê, atrás de três selos. Abra os selos com E e vença a guarda do arquivo para retirar o passe."
+		_restart_button.text="Abrir o guichê"
 	if not _has_played_intro:
 		_victory_panel.modulate.a = 0.0
 		_victory_panel.scale = Vector2(0.94,0.94)
@@ -370,4 +376,10 @@ func reactor_intro(choice:String)->void:
 	var aid := {"ordem":"A Ordem reforçou seu implante (+20 de vida).","liga":"A Liga afiou sua lâmina (+8 de ataque leve).","nara":"Com a rota em segredo, sua esquiva recarrega mais rápido."}
 	_description.text = "Mara tenta fundir as consciências da cidade ao Coro. " + str(aid.get(choice,"")) + " Alcance o núcleo."
 	_restart_button.text = "Entrar no reator"
+	if CampaignState.fair_campaign():
+		_region.text="VÉSPERA   /   SALÃO DO TRONO"
+		_briefing_region.text=_region.text
+		_victory_text.text="Audiência com um galo"
+		_description.text="Pinhão está ali, no trono. Mara aponta a lista: “Audiência real começa com um duelo.” Passe por ela e pela sentinela. Depois, chegue perto de Pinhão e sacuda o milho com E."
+		_restart_button.text="Entrar no salão"
 

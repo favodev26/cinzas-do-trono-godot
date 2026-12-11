@@ -17,11 +17,11 @@ O projeto inclui três capítulos, quatro missões secundárias, cinco tipos de 
 
 ## Vale da Fundição
 
-Escolha **Novo jogo** para viver a evacuação da ponte. Ao ouvir o sino, use **E** ou clique em **Puxar a corrente** para erguer a grade e deixar os moradores passarem. A abertura tem cerca de 28 segundos de cena, além do tempo que você passar junto à corrente. Há falas e legendas em português. **Esc** pula a abertura. Se você já tem uma campanha, **Rever prólogo** permite jogar a lembrança e voltar ao menu. **Continuar** retoma o capítulo salvo.
+**Pinhão, rei por engano** começa na Corrida de Inventos. Aperte **E** para dar corda no galo de Nara. Uma bicada depois, a coroa está na cabeça dele e a carruagem real dispara para o palácio. O objetivo é trazer Pinhão de volta à feira. Alzira tem milho para atraí-lo, e o arquivo da Catedral emite o passe de visita. A abertura tem falas e legendas em português. **Esc** pula a cena.
 
-Na oficina, Ivo ouve a bomba da clínica falhar. Acompanhe-o e fale com Lia. Há uma célula no depósito da mina e outra no comboio de Davi. O vale procedural tem 768 metros de lado, 21 destinos e estradas que atravessam o pomar e o pinhal. A semente da campanha determina os arredores da mina, a vegetação e o traçado das rotas. Cinco edifícios têm interiores no mesmo mapa.
+Escolha **Novo jogo** para iniciar essa campanha. **Continuar** preserva campanhas anteriores. **Rever prólogo** permite jogar a largada sem substituir o progresso. O vale procedural tem 768 metros de lado, estradas que atravessam o pomar e o pinhal e cinco edifícios com interiores exploráveis.
 
-Use **M** para consultar o mapa e **E** para conversar ou interagir. A clínica, o comboio, o relé do vau e o arquivo do pedágio fazem parte de quatro missões opcionais. A Catedral guarda o mapa exigido pelo Palácio. Ambos possuem um portão de retorno ao vale. O jogo salva a posição durante a exploração e registra escolhas, descobertas e acampamentos vencidos.
+Use **M** para consultar o mapa e **E** para conversar ou interagir. A clínica, o comboio e as encomendas do moinho oferecem missões opcionais. O jogo salva a posição, as descobertas e as escolhas durante a exploração.
 
 ## Controles
 

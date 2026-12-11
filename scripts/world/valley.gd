@@ -32,6 +32,7 @@ var mine_lid:Node3D
 var clinic_lantern:MeshInstance3D
 var patient:Node3D
 var opening:Node3D
+var fair:Node3D
 var pump:Node3D
 
 func _ready()->void:
@@ -40,8 +41,10 @@ func _ready()->void:
 	_bind_key("cycle_interaction",KEY_F)
 	if not CampaignState.valley.has("seed"):
 		CampaignState.valley["seed"]=randi()
-		CampaignState.valley["hour"]=6.55
+		CampaignState.valley["hour"]=10.25
 		CampaignState.save()
+	if not CampaignState.valley.get("arrived",false):
+		CampaignState.valley["feira"]=true
 	add_child(land)
 	land.build(CampaignState.valley.seed,CampaignState.valley.get("hour",LAND.DAYLIGHT.FIRST_HOUR))
 	_player=PLAYER_SCENE.instantiate()
@@ -61,7 +64,11 @@ func _ready()->void:
 	_player.resonance_cast.connect(_play_sound.bind(IMPACT_SOUND,-8,.74))
 	apply_rewards()
 	residents()
-	if CampaignState.valley.get("bridge_memory",false) or not CampaignState.valley.get("arrived",false):
+	if CampaignState.fair_campaign():
+		fair=preload("res://scripts/story/feira.gd").new()
+		add_child(fair)
+		fair.install(self)
+	elif CampaignState.valley.get("bridge_memory",false):
 		pump=preload("res://scripts/story/clinic_pump.gd").new()
 		add_child(pump)
 		pump.install(self)
@@ -83,7 +90,7 @@ func _ready()->void:
 	if CampaignState.valley.get("arrived",false):
 		update_display()
 	else:
-		opening=preload("res://scripts/story/bridge_prologue.gd").new()
+		opening=preload("res://scripts/story/largada.gd").new()
 		add_child(opening)
 		opening.finished.connect(_finish_opening)
 		opening.begin(self)
@@ -92,11 +99,8 @@ func _finish_opening()->void:
 	if CampaignState.rehearsing:
 		get_tree().call_deferred("change_scene_to_file","res://scenes/Boot.tscn")
 		return
-	var start:Vector3=opening.guide_start()
 	opening=null
-	CampaignState.valley.merge({"arrived":true,"outage":true,"bridge_memory":true},true)
-	refresh_clinic()
-	pump.lead_from(self,start)
+	CampaignState.valley["arrived"]=true
 	update_display()
 	checkpoint()
 
@@ -360,6 +364,7 @@ func interact(id:String)->void:
 		say(folk[id].title,ROAD_DIALOGUE[id])
 		return
 	match id:
+		"milho_feira":fair.get_feed(self)
 		"carter":escort.talk()
 		"mail_board":
 			if jobs.has("malote"):
@@ -401,13 +406,18 @@ func interact(id:String)->void:
 			else:
 				say("Bento, acendedor","Esperei o carro de óleo até de madrugada. No lugar do sino de Davi, ouvi quatro patas de ferro. Se vir o cão baixar o peito, saia da frente da arrancada.")
 		"miller":say("Nilo","Mandávamos tábuas para o cais. Agora a Coroa conta cada viga que passa na ponte. A leste há pedras rasas e água pelos tornozelos.")
-		"courier":say("Bel","Siga os marcos de bronze para o norte. O Palácio fica junto à muralha. Sem o mapa do arquivo, ninguém passa do portão.")
+		"courier":
+			if CampaignState.fair_campaign():
+				say("Bel","Correio pro rei! Ah, ele abdicou? Que bom. Eu nunca entreguei carta num poleiro." if is_instance_valid(fair.friend) else "A carruagem foi direto pro palácio. Deu pra ouvir o cocoricó na curva. O arquivo da Catedral emite os passes de visita.")
+			else:say("Bel","Siga os marcos de bronze para o norte. O Palácio fica junto à muralha. Sem o mapa do arquivo, ninguém passa do portão.")
 		"ivo":
-			if is_instance_valid(pump) and pump.cranking:
+			if CampaignState.fair_campaign():
+				say("Ivo","Na próxima corrida minha chaleira vai de rodas. Você vai ver, Pinhão." if is_instance_valid(fair.friend) else "O segundo colocado da corrida ainda nem saiu da linha. Busca o Pinhão antes que inventem de dar o prêmio pra uma chaleira.")
+			elif is_instance_valid(pump) and pump.cranking:
 				say("Ivo Renn","Quando eu solto a manivela, a agulha cai. Pergunta à Lia o que falta. Eu aguento mais um pouco.")
 			else: say("Ivo Renn","A torre de cobre marca a Catedral. Siga a estrada até a ponte do pedágio. Se a guarda apertar, vá pelo comboio e atravesse o vau.")
 		"doctor":
-			if jobs.get("clinica","")=="A": say("Lia","Téo dormiu assim que a bomba pegou. Aquela veterana no caminho da Catedral, a Alda, perguntou pela dona da fivela.")
+			if jobs.get("clinica","")=="A": say("Lia","Téo dormiu assim que a bomba pegou. Pediu pra acordar se o galo ganhar a corrida." if CampaignState.fair_campaign() else "Téo dormiu assim que a bomba pegou. Aquela veterana no caminho da Catedral, a Alda, perguntou pela dona da fivela.")
 			elif jobs.get("clinica","")=="B": say("Lia","Vendemos os últimos acumuladores. Por enquanto, só podemos atender de dia.")
 			elif CampaignState.valley.get("cell",false):
 				story("A última lâmpada","Lia afasta a tampa do painel. “Encaixa aqui. Quando a agulha chegar no verde, eu aviso o Ivo que pode soltar.”",{"A":"Ligar a clínica · +12 de vida","later":"Guardar a célula"},func(k):
@@ -441,6 +451,9 @@ func interact(id:String)->void:
 					if k=="deal":mark("cell",true))
 			else: convoy_job()
 		"innkeeper":
+			if CampaignState.fair_campaign() and not CampaignState.valley.get("milho",false):
+				fair.get_feed(self)
+				return
 			var finished:bool=jobs.get("poco","") in ["A","B"]
 			var options:Dictionary={}
 			if not finished:options["yes"]="Investigar o relé"
@@ -477,7 +490,9 @@ func interact(id:String)->void:
 			else:say("Téo","Lia disse para esperar aqui enquanto a enfermaria está escura.")
 		"cathedral":enter_region(2)
 		"palace":
-			if CampaignState.map_choice.is_empty():say("Palácio de Véspera","O portão exige a chave do arquivo da Catedral.")
+			if CampaignState.fair_campaign() and not CampaignState.valley.get("milho",false):say("Portão do palácio","Lá dentro, o galo está empoleirado no trono. Como vai convencer ele a descer? Alzira tem milho na banca da feira.")
+			elif CampaignState.fair_campaign() and CampaignState.map_choice.is_empty():say("Portão do palácio","“Visita ao rei? Só com passe.” O guarda aponta a torre da Catedral. O arquivo fica lá.")
+			elif CampaignState.map_choice.is_empty():say("Palácio de Véspera","O portão exige a chave do arquivo da Catedral.")
 			else:enter_region(3)
 
 func accept_job(id:String)->void:
@@ -641,6 +656,7 @@ func update_interaction(p:Vector2)->void:
 	var is_person:bool=target.get("person",false)
 	interaction_marker.global_position=target.node.global_position+Vector3.UP*(2.12 if is_person else 1.58)
 	var action:String={"records":"Ler registro","relay":"Examinar relé","depot":"Examinar caixa","cathedral":"Entrar","palace":"Examinar portão"}.get(nearest,"Conversar" if is_person else "Interagir")
+	if nearest=="milho_feira":action="Comemorar" if not CampaignState.ending.is_empty() else ("Falar com Alzira" if CampaignState.valley.get("milho",false) else "Pegar milho")
 	if nearest=="depot":
 		var guards:=int(is_instance_valid(actors.get("mine1")))+int(is_instance_valid(actors.get("mine2")))
 		if CampaignState.valley.get("cell",false):action="Examinar caixa vazia"
@@ -680,6 +696,8 @@ func update_display()->void:
 	elif is_instance_valid(pump) and pump.guiding:objective="Siga Ivo até a clínica"
 	elif not MAP.opening_step().is_empty():objective=MAP.opening_step()[1]
 	journal.text=objective+"\n"+str(MAP.NAMES[site])+(" · Você chegou" if p.distance_to(land.sites[site])<=4. else " · %d m"%meters)
+	if CampaignState.fair_campaign() and CampaignState.ending.is_empty() and tracked.is_empty():
+		journal.text="Traga Pinhão de volta à feira\n"+journal.text
 	var nearby_cart:=escort.active() and p.distance_to(Vector2(escort.position.x,escort.position.z))<14.
 	if site==escort.PIN:
 		journal.text=escort.MISSION+"\n"+escort.status()

@@ -1,4 +1,6 @@
-# Cinzas do Trono — revisão 5
+# Cinzas do Trono — registro da revisão 5
+
+A campanha atual, **Pinhão, rei por engano**, está descrita no [README](README.md). Este registro acompanha a campanha anterior.
 
 A campanha jogável começa na Fundição e segue pelo elevador até a Catedral do Véu. Na Catedral, após romper os três selos e vencer os guardas, Nara enfrenta o chefe **Abade de Cobre** diante do altar. Ao derrotá-lo e abrir o arquivo, o jogador descobre o aviso do Coro e decide o destino do mapa do reator.
 

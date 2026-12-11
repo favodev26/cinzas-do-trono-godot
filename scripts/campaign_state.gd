@@ -11,11 +11,14 @@ static var valley := {}
 static var ending := ""
 static var rehearsing := false
 
-static func revisit_bridge() -> void:
+static func fair_campaign() -> bool:
+	return valley.get("feira",false)
+
+static func revisit_fair() -> void:
 	var seed_value: int = valley.get("seed",3817)
 	rehearsing = true
 	reset()
-	valley = {"seed":seed_value,"hour":6.55}
+	valley = {"seed":seed_value,"hour":10.25,"feira":true}
 
 static func save() -> void:
 	if rehearsing: return

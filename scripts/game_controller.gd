@@ -18,6 +18,8 @@ const SWING_SOUND := preload("res://assets/audio/espada.wav")
 const IMPACT_SOUND := preload("res://assets/audio/acerto.wav")
 const DODGE_SOUND := preload("res://assets/audio/esquiva.wav")
 const BOLT_SOUND := preload("res://assets/audio/virote.wav")
+const ROOSTER_THRONE:=preload("res://scripts/story/trono_pinhao.gd")
+var royal_seat:Node3D
 
 var _player: CharacterBody3D
 var _hud: CanvasLayer
@@ -67,9 +69,15 @@ func _ready() -> void:
         _place_seal(Vector3(-2.7,0,-4.65))
     if finale:
         _special("mara","Mara",Vector3(0,0,-4))
-        var core := preload("res://scripts/reactor_core.gd").new()
-        core.position = Vector3(0,0,-7)
-        add_child(core)
+        if CampaignState.fair_campaign():
+            royal_seat=ROOSTER_THRONE.new()
+            royal_seat.position=Vector3(0,0,-7)
+            add_child(royal_seat)
+            royal_seat.rescued.connect(_choose_crown)
+        else:
+            var core := preload("res://scripts/reactor_core.gd").new()
+            core.position = Vector3(0,0,-7)
+            add_child(core)
     elif cathedral:
         _special("monk","Monge do relé",Vector3(-3,0,-2))
         _special("knight","Cavaleiro do véu",Vector3(3,0,-4))
@@ -104,6 +112,7 @@ func _ready() -> void:
         jobs.setup(_player,2 if cathedral else 1)
     _player.prepare_sword_draw()
     _hud.show_intro()
+    if CampaignState.fair_campaign():_hud.set_side_tracker("Traga Pinhão de volta à feira")
     if finale:
         _hud.reactor_intro(CampaignState.map_choice)
         if not CampaignState.ending.is_empty():
@@ -161,6 +170,7 @@ func _build_terminal() -> void:
     _terminal.add_child(collider)
     add_child(_terminal)
     var terminal_name := "NÚCLEO" if finale else ("ARQUIVO" if cathedral else "ELEVADOR")
+    if CampaignState.fair_campaign():terminal_name="PINHÃO" if finale else "GUICHÊ DE PASSES"
     _elevator_marker = _make_marker(terminal_name, Color("69f0df"), 42)
     _elevator_marker.position.y = 1.85
     _elevator_marker.hide()
@@ -290,7 +300,7 @@ func _on_enemy_removed(_enemy: CharacterBody3D) -> void:
     if not cathedral and _remaining_enemies == 0:
         wave += 1
         if finale and wave == 1:
-            _special("echo","Eco do Coro",Vector3(0,0,-4))
+            _special("echo","Sentinela do Trono" if CampaignState.fair_campaign() else "Eco do Coro",Vector3(0,0,-4))
         elif not finale and wave == 1:
             _spawn_enemy(CROSSBOW_SCRIPT,Vector3(3,0,-4),"Besteiro da Coroa")
             _remaining_enemies = 1
@@ -304,11 +314,13 @@ func _on_enemy_removed(_enemy: CharacterBody3D) -> void:
 func _update_objective() -> void:
     if finale and _remaining_enemies > 0:
         _hud.set_objective("Enfrente Mara." if wave == 0 else "Silencie o Eco do Coro.")
+        if CampaignState.fair_campaign():_hud.set_objective("Vença Mara no duelo de audiência" if wave==0 else "Passe pela Sentinela do Trono")
     elif cathedral and not _seals.is_empty():
         _hud.set_objective("Desative os selos do arquivo   ·   %d / 3" % (3 - _seals.size()))
+        if CampaignState.fair_campaign():_hud.set_objective("Abra os três selos do guichê   ·   %d / 3" % (3 - _seals.size()))
     elif _remaining_enemies > 0:
         if _boss_spawned and not _boss_defeated:
-            _hud.set_objective("Confronte a Abade de Cobre.")
+            _hud.set_objective("Vença a Abadessa de Cobre" if CampaignState.fair_campaign() else "Confronte a Abade de Cobre.")
         else:
             _hud.set_objective("Derrote os guardas do arquivo." if cathedral else "Abra caminho até o elevador.")
     elif cathedral and not _boss_spawned:
@@ -318,13 +330,14 @@ func _update_objective() -> void:
         _hud.set_objective("Recupere o mapa no arquivo." if cathedral else "Acione o terminal do elevador.")
         if finale:
             _hud.set_objective("Decida o destino da Rede-Lume no núcleo.")
+        if CampaignState.fair_campaign():_hud.set_objective("Ofereça milho a Pinhão no trono" if finale else "Retire o passe no guichê")
         _terminal.set_unlocked(true)
         _elevator_marker.show()
 
 func _spawn_boss() -> void:
     _boss_spawned = true
     var boss := CharacterBody3D.new()
-    boss.name = "Abade de Cobre"
+    boss.name = "Abadessa de Cobre" if CampaignState.fair_campaign() else "Abade de Cobre"
     boss.set_script(ABBOT_SCRIPT)
     boss.position = Vector3(0, 0, -4.4)
     boss.collision_layer = 4
@@ -341,8 +354,8 @@ func _spawn_boss() -> void:
     _boss_node = boss
     _remaining_enemies += 1
     _hud.set_enemies_remaining(_remaining_enemies)
-    _hud.set_objective("Confronte a Abade de Cobre.")
-    _hud.show_boss_bar("ABADE DE COBRE", boss.get("health"), boss.get("max_health"))
+    _hud.set_objective("Vença a Abadessa de Cobre" if CampaignState.fair_campaign() else "Confronte a Abade de Cobre.")
+    _hud.show_boss_bar(str(boss.name).to_upper(), boss.get("health"), boss.get("max_health"))
     boss.connect("health_changed", _on_boss_health_changed)
     boss.connect("died", _on_boss_died)
     boss.connect("summon_requested", _spawn_automaton)
@@ -519,6 +532,19 @@ func _on_player_died() -> void:
         get_tree().paused = true
 
 func _on_terminal_activated() -> void:
+    if CampaignState.fair_campaign():
+        if finale:
+            if is_instance_valid(royal_seat) and royal_seat.time<0.:
+                _terminal.set_unlocked(false)
+                _hud.hide()
+                royal_seat.offer_grain(_player)
+            return
+        if cathedral:
+            _panel("O último carimbo","A abadessa bate o carimbo. VISITA AO REI. No campo “parentesco”, ela escreveu “mecânica responsável”.",{"take":"Pegar o passe e voltar ao vale"},func(_k):
+                if CampaignState.valley.get("destination","")=="cathedral":CampaignState.valley.erase("destination")
+                _on_map_choice_selected("passe")
+                _return_to_valley())
+            return
     if finale:
         _panel("O último decreto","O núcleo espera o comando de Nara.",{"Coroa":"Restaurar a Coroa","Rede Livre":"Abrir a Rede-Lume","Silêncio":"Desligar o Coro"},_finish)
         return
@@ -527,6 +553,9 @@ func _on_terminal_activated() -> void:
     else:
         _hud.show_victory()
     get_tree().paused = true
+
+func _choose_crown()->void:
+    _panel("Pinhão desceu!","Ao ouvir o milho, Pinhão pula do trono e volta para Nara. Sobrou uma coroa no assento. O que fazer com ela?",ROOSTER_THRONE.ENDINGS,_finish)
 
 func _install_camera() -> Camera3D:
     var view := CAMERA_SCRIPT.new()
@@ -606,8 +635,20 @@ func _finish(choice:String) -> void:
     _epilogue(choice)
 
 func _epilogue(choice:String) -> void:
+    if ROOSTER_THRONE.ENDINGS.has(choice):
+        _panel(ROOSTER_THRONE.TITLES[choice],ROOSTER_THRONE.CODAS[choice],{"fair":"Voltar à feira com Pinhão","exit":"Sair do jogo"},func(k):
+            if k=="fair":
+                CampaignState.valley["position"]=Vector2(-1.7,27.0)
+                CampaignState.valley.erase("tracked_quest")
+                CampaignState.valley.erase("destination")
+                _return_to_valley()
+            else:get_tree().quit())
+        return
     var texts := {"Coroa":"Os sinos voltam a marcar o toque de recolher. Sob o brasão de Nara, o primeiro trem de remédios cruza a Fundição.","Rede Livre":"Cada bairro recebe uma chave da rede. Na primeira assembleia, as oficinas votam para acender a clínica antes do palácio.","Silêncio":"Nara retira o implante. Pela primeira vez, ouve a chuva no telhado sem que o Coro lhe diga o que pensar."}
-    _panel(choice,texts[choice]+"   •   Finais descobertos: %d/3" % CampaignState.endings.size(),{"reset":"Iniciar outra campanha","exit":"Sair do jogo"},_after_ending)
+    var count:=0
+    for id in texts:
+        if CampaignState.endings.has(id):count+=1
+    _panel(choice,texts[choice]+"   •   Finais descobertos: %d/3" % count,{"reset":"Iniciar outra campanha","exit":"Sair do jogo"},_after_ending)
 
 func _after_ending(action:String) -> void:
     if action=="reset":
