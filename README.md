@@ -15,6 +15,12 @@ Abra o [arquivo do jogo para Windows 64 bits](distribuicao/Cinzas-do-Trono-Windo
 
 O projeto inclui três capítulos, quatro missões secundárias, cinco tipos de inimigos, decisões de campanha persistentes e três finais.
 
+## A Baleia do Sino
+
+Escolha **Jogar A Baleia do Sino** no menu para partir diretamente no barco voador de Nara. Também é possível embarcar pelo sino junto à praça da feira. O episódio tem um diário próprio e guarda o progresso no resgate, as entregas e o melhor tempo da regata.
+
+Use **W/S** para avançar ou recuar e **A/D** para virar. As setas também pilotam o barco. A altura acompanha a rota. Pressione **E** para Pinhão chamar o filhote, abrir os fechos de perto ou atracar. Quando a mãe cantar, responda com **1**, **2** e **3** ou clique nas três notas. **E** repete o exemplo. Depois do reencontro, o cais oferece voo livre, uma regata de cinco aros e o correio aéreo da feira.
+
 ## Vale da Fundição
 
 **Pinhão, rei por engano** começa na Corrida de Inventos. Aperte **E** para dar corda no galo de Nara. Uma bicada depois, a coroa está na cabeça dele e a carruagem real dispara para o palácio. O objetivo é trazer Pinhão de volta à feira. Alzira tem milho para atraí-lo, e o arquivo da Catedral emite o passe de visita. A abertura tem falas e legendas em português. **Esc** pula a cena.

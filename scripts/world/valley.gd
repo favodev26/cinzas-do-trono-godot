@@ -127,7 +127,7 @@ func say(title:String,body:String)->void:
 func person(id:String,title:String,site:String,offset:Vector2,coat:Color)->Node3D:
 	var n:=land.group(land.point(land.sites[site]+offset))
 	var outfit:PackedScene
-	if id in ["doctor","innkeeper","cida"]:
+	if id in ["doctor","innkeeper","cida","sineira","padeira_ceu"]:
 		outfit=preload("res://assets/district/folk/Female_Peasant.gltf")
 	elif id in ["courier","veteran","surveyor","marta","luzia"]:
 		outfit=preload("res://assets/district/folk/Female_Ranger.gltf")
@@ -364,6 +364,11 @@ func interact(id:String)->void:
 		say(folk[id].title,ROAD_DIALOGUE[id])
 		return
 	match id:
+		"cais_vento":fair.embark(self)
+		"sineira":
+			say("Celina, sineira","A mais nova canta um pouquinho fora do tom. Dá pra ouvir as duas juntas lá no cais." if fair.harbor.get_value("porto","reunidos",false) else "Meu sino balançou sozinho. Aí ouvi uma coisa enorme responder lá em cima. O barco está de prontidão. Toca o sino do cais se quiser subir.")
+		"padeira_ceu":
+			say("Dora, padeira","O fermento veio voando! Esse pão é pro piloto. E esse miolinho, pro Pinhão." if fair.harbor.get_value("porto","viagens",0)>0 else "Tô com massa pra vinte pães e um pote vazio de fermento. Tomara que o correio do vento volte hoje.")
 		"milho_feira":fair.get_feed(self)
 		"carter":escort.talk()
 		"mail_board":
@@ -664,6 +669,7 @@ func update_interaction(p:Vector2)->void:
 		else:action="Examinar · %d na guarda"%guards
 	if nearest in ["guest_bed","clinic_bed"]:action="Recuperar %d PV"%(_player.max_health-_player.health)
 	if nearest=="mail_board":action="Ler bilhete"
+	if nearest=="cais_vento":action="Embarcar"
 	if nearest=="carter" and escort.active():
 		action={"repair":"Firmar a roda","unload":"Descarregar"}.get(escort.state.phase,"Falar com Noé")
 	if target.has("stops"):action="Consultar direções"

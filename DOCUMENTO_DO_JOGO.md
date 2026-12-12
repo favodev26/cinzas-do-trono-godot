@@ -1,5 +1,13 @@
 # Cinzas do Trono
 
+## A Baleia do Sino
+
+Celina conhece o som do campanário desde menina. Quando o sino dá três notas de uma vez, ela sobe ao cais. Uma baleia mecânica paira sobre os telhados. O filhote ficou preso nos cabos que sustentam o sino e responde à mãe cada vez que tenta bater a cauda.
+
+Nara pilota o barco enquanto Pinhão, instalado na proa, imita o chamado. O jogador segue o eco, contorna o campanário para soltar os dois fechos e guia o pequeno até a mãe. Para que ela o reconheça, Pinhão precisa aprender suas três notas. A baleia dá o exemplo, as teclas acendem na mesma ordem e o jogador responde. Quando os dois se juntam, o galo acrescenta uma nota por conta própria.
+
+De volta ao cais, Nara pode atravessar os cinco aros sonoros da regata ou trabalhar com Pinhão no correio do vento. A primeira encomenda é um pavio para o faroleiro. A segunda é o fermento que Dora espera para assar o pão da feira.
+
 ## Pinhão, rei por engano
 
 Nara passou a semana construindo um galo de corda para a Corrida de Inventos de Véspera. Pinhão tem uma chave de latão na barriga, um apito que devia ter sido um cocoricó e um defeito que Nara considera uma virtude. Ele corre atrás de milho.

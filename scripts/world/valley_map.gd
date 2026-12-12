@@ -86,7 +86,7 @@ func select_destination(id:String)->void:
 	destination_changed.emit()
 
 const NAMES={"forge":"Oficina","clinic":"Clínica","inn":"Pousada","ruin":"Aqueduto","mill":"Serraria","lodge":"Refúgio","mine":"Mina","convoy":"Comboio","depot_yard":"Pátio das Antenas","bridge":"Pedágio","ford":"Vau","cathedral":"Catedral","palace":"Palácio",
-	"milho_feira":"Banca da Alzira","orchard":"Pomar de Cida","press":"Moinho das Velas","kiln":"Forno de Cal","signal":"Farol do Cobre",
+	"cais_vento":"Cais dos Ventos","milho_feira":"Banca da Alzira","orchard":"Pomar de Cida","press":"Moinho das Velas","kiln":"Forno de Cal","signal":"Farol do Cobre",
 	"pines":"Pouso dos Pinheiros","cairn":"Marco dos Ausentes","reed":"Rancho do Junco","belfry":"Campanário Partido",FREIGHT.PIN:"Carroça de Noé"}
 func change_scale()->void:
 	town_focus=false
@@ -134,7 +134,9 @@ func make_chart()->ImageTexture:
 
 static func opening_step()->Array:
 	if CampaignState.fair_campaign():
-		if not CampaignState.ending.is_empty():return ["milho_feira","Explore o vale com Pinhão" if CampaignState.valley.get("festa_fim",false) else "Comemore com Pinhão na banca da feira"]
+		if not CampaignState.ending.is_empty():
+			if not CampaignState.valley.get("festa_fim",false): return ["milho_feira","Comemore com Pinhão na banca da feira"]
+			return ["cais_vento","Explore o vale com Pinhão" if CampaignState.valley.get("visitou_cais",false) else "Investigue o canto no sino do cais"]
 		if not CampaignState.valley.get("milho",false):return ["milho_feira","Pegue o milho na banca da Alzira"]
 		if CampaignState.map_choice.is_empty():return ["cathedral","Pegue o passe no arquivo da Catedral"]
 		return ["palace","Leve o milho a Pinhão no palácio"]

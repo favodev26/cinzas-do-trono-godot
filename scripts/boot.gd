@@ -5,6 +5,7 @@ const FONT := preload("res://assets/hud/pixelify.ttf")
 var resume := Button.new()
 var fresh := Button.new()
 var replay := Button.new()
+var flight := Button.new()
 var confirm := ConfirmationDialog.new()
 var loading := false
 var has_campaign := false
@@ -21,7 +22,7 @@ func _ready() -> void:
 	print_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	print_layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	print_layer.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	print_layer.texture = preload("res://assets/festa/pinhao.webp")
+	print_layer.texture = preload("res://assets/festa/baleia_do_sino.webp")
 	var shade := ColorRect.new()
 	page.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -31,7 +32,7 @@ func _ready() -> void:
 	var stack := VBoxContainer.new()
 	page.add_child(stack)
 	stack.anchor_left = .065
-	stack.anchor_top = .19
+	stack.anchor_top = .15
 	stack.add_theme_constant_override("separation",10)
 	var heading := Label.new()
 	stack.add_child(heading)
@@ -45,13 +46,13 @@ func _ready() -> void:
 	heading.modulate = Color("#ffebc6")
 	var campaign_title:=Label.new()
 	stack.add_child(campaign_title)
-	campaign_title.text="Pinhão, rei por engano"
+	campaign_title.text="As aventuras de Nara"
 	campaign_title.add_theme_font_size_override("font_size",23)
 	campaign_title.modulate=Color("#ffd490")
 	var space := Control.new()
 	space.custom_minimum_size.y = 22
 	stack.add_child(space)
-	for entry in [[resume,"Continuar"],[fresh,"Novo jogo"],[replay,"Rever prólogo"],[Button.new(),"Sair"]]:
+	for entry in [[flight,"Jogar A Baleia do Sino"],[resume,"Continuar no vale"],[fresh,"Novo jogo no vale"],[replay,"Rever prólogo"],[Button.new(),"Sair"]]:
 		var button: Button = entry[0]
 		stack.add_child(button)
 		button.text = entry[1]
@@ -68,7 +69,12 @@ func _ready() -> void:
 			box.content_margin_left = 17
 			if state == "focus": box.draw_center = false
 			button.add_theme_stylebox_override(state,box)
-		if button not in [fresh,resume,replay]: button.pressed.connect(get_tree().quit)
+		if button not in [fresh,resume,replay,flight]: button.pressed.connect(get_tree().quit)
+	flight.pressed.connect(func():
+		if loading: return
+		loading = true
+		preload("res://scripts/story/baleia.gd").from_valley = false
+		get_tree().call_deferred("change_scene_to_file","res://scenes/Baleia.tscn"))
 	replay.visible = has_campaign
 	replay.pressed.connect(func():
 		if has_campaign and not loading:
@@ -83,8 +89,7 @@ func _ready() -> void:
 	confirm.ok_button_text = "Começar de novo"
 	confirm.cancel_button_text = "Manter campanha"
 	confirm.confirmed.connect(_start)
-	if has_campaign: resume.grab_focus()
-	else: fresh.grab_focus()
+	flight.grab_focus()
 
 func _new_game() -> void:
 	if has_campaign:
